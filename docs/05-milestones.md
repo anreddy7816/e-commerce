@@ -46,19 +46,20 @@ Built with JDK 22 targeting Java 21. Docker Compose and the CI workflow are writ
 - [x] Tests: auth flows, token reuse, lockout, OTP limits, ownership 404s, admin vs customer audience
 - [x] GitHub Actions: backend build + tests (Testcontainers)
 
-### M2 — Catalog and inventory (~40 h) ✅ (awaiting review)
+### M2 — Catalog and inventory (~40 h) ✅
 - [x] `V2__catalog.sql`, `V3__inventory.sql`; dev seed (synthetic ghee/honey/pickle/oil/dry fruit products, variants, batches)
 - [x] Public catalog API: category tree, product list (search, filters, sort, paging), product detail by slug
 - [x] Admin: category CRUD, product CRUD with food label fields, variants and prices, image upload (local storage adapter; resized JPEG/PNG main + thumbnail, WebP/AVIF via the storefront optimiser)
 - [x] Inventory: batches (receive), adjustments, movements ledger, availability calculation (FEFO, minimum shelf life), expiry job, low-stock list
 - [x] Tests: search/filter, slug uniqueness, price ≤ MRP, availability excludes expired/short-dated batches, audit on admin writes
 
-### M3 — Cart, wishlist, pricing, coupons, delivery (~30 h)
-- [ ] `V4__…` migration; sample pincodes and delivery rates
-- [ ] Cart (user + guest cookie, merge on login), wishlist
-- [ ] `PricingService`: GST-inclusive tax split, CGST/SGST vs IGST, coupons (all types/limits), shipping fee, COD eligibility
-- [ ] `POST /checkout/quote`; pincode check endpoint
-- [ ] Tests: pricing table-driven cases incl. rounding, every coupon rule, non-serviceable pincodes, COD limits
+### M3 — Cart, wishlist, pricing, coupons, delivery (~30 h) ✅ (awaiting review)
+- [x] `V4__…` migration; sample pincodes and delivery rates
+- [x] Cart (user + guest cookie, merged into the account cart on the first cart call after sign-in), wishlist
+- [x] Admin APIs for coupons, delivery rates and PIN code CSV import (backend only; screens come in M5)
+- [x] `QuoteService` + pure `PriceCalculator`: GST-inclusive tax split, CGST/SGST vs IGST, coupons (all types/limits), shipping fee, COD eligibility
+- [x] `POST /checkout/quote`; pincode check endpoint
+- [x] Tests: pricing table-driven cases incl. rounding, every coupon rule, non-serviceable pincodes, COD limits
 
 ### M4 — Orders, payments, COD (~40 h)
 - [ ] `V5__…` migration

@@ -122,3 +122,34 @@ SELECT ('00000000-0000-7000-8005-' || substr(b.id::text, 25))::uuid, b.id, b.var
 FROM inventory_batches b
 WHERE b.id::text LIKE '00000000-0000-7000-8004-%'
 ON CONFLICT (id) DO NOTHING;
+
+-- ---------------------------------------------------------------- delivery (placeholder zones and fees)
+INSERT INTO serviceable_pincodes (pincode, state_code, city, zone, cod_available, delivery_days_min, delivery_days_max) VALUES
+ ('500001', 'TS', 'Hyderabad', 'LOCAL', true, 1, 3),
+ ('500003', 'TS', 'Secunderabad', 'LOCAL', true, 1, 3),
+ ('500034', 'TS', 'Hyderabad', 'LOCAL', true, 1, 3),
+ ('500081', 'TS', 'Hyderabad', 'LOCAL', true, 1, 3),
+ ('560001', 'KA', 'Bengaluru', 'REGIONAL', true, 2, 4),
+ ('600001', 'TN', 'Chennai', 'REGIONAL', true, 2, 4),
+ ('400001', 'MH', 'Mumbai', 'NATIONAL', true, 3, 6),
+ ('110001', 'DL', 'New Delhi', 'NATIONAL', true, 3, 6),
+ ('744101', 'AN', 'Port Blair', 'NATIONAL', false, 6, 10)
+ON CONFLICT (pincode) DO NOTHING;
+
+INSERT INTO delivery_rates (id, zone, min_order_value, fee, cod_fee) VALUES
+ ('00000000-0000-7000-8006-000000000001', 'LOCAL', 0, 40.00, 40.00),
+ ('00000000-0000-7000-8006-000000000002', 'LOCAL', 499, 0.00, 40.00),
+ ('00000000-0000-7000-8006-000000000003', 'REGIONAL', 0, 60.00, 40.00),
+ ('00000000-0000-7000-8006-000000000004', 'REGIONAL', 999, 0.00, 40.00),
+ ('00000000-0000-7000-8006-000000000005', 'NATIONAL', 0, 90.00, 50.00),
+ ('00000000-0000-7000-8006-000000000006', 'NATIONAL', 1499, 0.00, 50.00)
+ON CONFLICT (id) DO NOTHING;
+
+-- ---------------------------------------------------------------- sample coupons
+INSERT INTO coupons (id, code, description, type, value, max_discount, min_order_value, starts_at,
+                     usage_limit_per_user, first_order_only, applicable_category_ids) VALUES
+ ('00000000-0000-7000-8007-000000000001', 'WELCOME10', '10% off your first order (max ₹150)', 'PERCENT', 10, 150, 0, now() - interval '1 day', 1, true, '{}'),
+ ('00000000-0000-7000-8007-000000000002', 'FLAT100', '₹100 off orders of ₹999 or more', 'FLAT', 100, NULL, 999, now() - interval '1 day', 3, false, '{}'),
+ ('00000000-0000-7000-8007-000000000003', 'FREESHIP', 'Free delivery', 'FREE_SHIPPING', 0, NULL, 0, now() - interval '1 day', 5, false, '{}'),
+ ('00000000-0000-7000-8007-000000000004', 'GHEE15', '15% off ghee', 'PERCENT', 15, NULL, 0, now() - interval '1 day', 2, false, '{00000000-0000-7000-8001-000000000001}')
+ON CONFLICT (id) DO NOTHING;

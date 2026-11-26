@@ -10,4 +10,6 @@ public interface ProductImageRepository extends JpaRepository<ProductImage, UUID
     List<ProductImage> findByProductIdOrderBySortOrderAscCreatedAtAsc(UUID productId);
 
     long countByProductId(UUID productId);
+
+    List<ProductImage> findByProductIdInOrderBySortOrderAscCreatedAtAsc(java.util.Collection<UUID> productIds);
 }

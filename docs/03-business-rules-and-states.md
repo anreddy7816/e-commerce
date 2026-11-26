@@ -120,6 +120,22 @@ quantities, address/pincode, coupon code and payment method. **Totals sent by th
    **adviser to confirm**).
 7. `grand_total = items_subtotal − discount_total + shipping_fee + cod_fee`. Rounded to paise at each line.
 
+**As implemented in M3** (`QuoteService` + pure `PriceCalculator`):
+- On a *quote*, a coupon that can't be applied doesn't fail the request: the response carries
+  `coupon.applied = false` with a stable `rejection` (NOT_FOUND, NOT_ACTIVE, MIN_ORDER_NOT_MET,
+  NO_ELIGIBLE_ITEMS, USAGE_LIMIT_REACHED, ALREADY_USED, FIRST_ORDER_ONLY, SIGN_IN_REQUIRED) and a message.
+  Order placement (M4) will treat a rejected coupon as an error instead.
+- `min_order_value` is compared with the undiscounted item subtotal. Category-limited coupons match the
+  product's category **or any of its parent categories**.
+- First-order coupons need an identified customer (signed in, or a guest phone number). Per-customer limits
+  count RESERVED/CONFIRMED redemptions by account or phone.
+- Delivery tier = the zone's tier with the highest minimum ≤ (subtotal − discount). A zone with no tiers is
+  treated as not serviceable. FREE_SHIPPING zeroes the delivery fee but not the COD fee.
+- COD limits are checked against the total **including** delivery and COD fees.
+- Without a destination (cart page), delivery/COD are not calculated and tax is estimated as intra-state.
+- A PIN code must belong to the state chosen in the address (otherwise `VALIDATION_FAILED`).
+- CGST = tax / 2 rounded half-up, SGST = the remainder, so the two always add up to the tax.
+
 ## 3. Placing an order (`POST /orders`) — one database transaction
 
 1. Require the `Idempotency-Key` header. If the key was seen with the same request hash, return the stored

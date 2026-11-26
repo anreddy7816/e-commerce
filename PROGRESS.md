@@ -3,8 +3,8 @@
 Last updated: 2026-11-26
 
 ## Current milestone
-**M2 — Catalog and inventory**: implemented and tested locally, **waiting for owner review**.
-Next: **M3 — Cart, wishlist, pricing, coupons, delivery**.
+**M3 — Cart, wishlist, pricing, coupons, delivery**: implemented and tested locally, **waiting for owner review**.
+Next: **M4 — Orders, payments, COD**.
 
 ## Completed
 - 2026-11-26 — **M0**: architecture/ADRs, data model + ER diagrams, business rules + state machines, API
@@ -42,9 +42,24 @@ Next: **M3 — Cart, wishlist, pricing, coupons, delivery**.
   - FEFO allocator (pure function, unit-tested) ready for M4 reservations.
   - Money/decimals serialised as strings; standard `PageResponse`; local object storage served at `/media/**`.
   - **Tests: 111 passing** (34 unit, 77 integration).
+- 2026-11-26 — **M3**:
+  - Flyway `V4__cart_promotion_shipping.sql`: carts, cart_items, wishlists, wishlist_items, coupons,
+    coupon_redemptions, serviceable_pincodes, delivery_rates; placeholder settings (seller state TS, COD
+    ₹199–₹3,000, 18% GST on fees). Dev seed: 9 PIN codes in 3 zones, delivery tiers, 4 sample coupons.
+  - Cart: guest carts via HttpOnly `fs_cart` cookie (token stored hashed, 30-day expiry, nightly clean-up job),
+    account carts, merge after sign-in, live prices and per-line stock problems, quantity checked against
+    sellable stock. Wishlist (product level).
+  - Pricing: pure `PriceCalculator` (GST-inclusive back-calculation, CGST/SGST vs IGST, proportional discount
+    allocation, GST on delivery/COD fees) and `QuoteService` (stock checks, destination from saved address /
+    typed address / PIN code, coupon eligibility, delivery tiers, COD rules). `POST /api/v1/checkout/quote`
+    for guests and customers; public `GET /api/v1/shipping/pincodes/{pincode}`.
+  - Coupons: PERCENT (with cap), FLAT, FREE_SHIPPING; dates, minimum order, category (incl. parents), total
+    and per-customer limits, first-order-only. Admin API with audit.
+  - Admin API for delivery tiers (replace all) and PIN-code CSV import with per-row error report.
+  - **Tests: 153 passing** (45 unit incl. 2,000 random-basket rounding checks, 108 integration).
 
 ## Remaining
-See [docs/05-milestones.md](docs/05-milestones.md) (M3–M8, Phase 2, Phase 3).
+See [docs/05-milestones.md](docs/05-milestones.md) (M4–M8, Phase 2, Phase 3).
 
 ## Not yet verified
 | Item | Why | How it will be verified |
@@ -89,5 +104,12 @@ See [docs/05-milestones.md](docs/05-milestones.md) (M3–M8, Phase 2, Phase 3).
   CDN/proxy caches them. The storefront (M6) will revalidate pages on demand.
 - Removing a product image keeps its files in storage (order history may show the thumbnail). An orphan-file
   clean-up job is a later task.
+- **Pricing placeholders (owner/adviser to confirm):** seller state Telangana; delivery and COD fees are
+  treated as including 18% GST; COD allowed for totals ₹199–₹3,000 (fees included); delivery tiers and
+  PIN codes in the seed are invented. All are settings or admin data, not code.
+- Coupon usage counters (`used_count`, redemptions) are written by order placement, which arrives in M4. Until
+  then limits are checked but nothing consumes them, and first-order coupons treat everyone as a first-time buyer.
+- A guest cart is merged into the account cart on the first cart request after signing in (not during the
+  sign-in call itself), so the storefront should load the cart right after sign-in.
 - Seed data uses the same placeholder GST rate (5%) and invented HSN/FSSAI numbers for every product; they are
   only for local testing.

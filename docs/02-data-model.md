@@ -108,17 +108,17 @@ Available to sell for a variant = Σ(`qty_on_hand − qty_reserved`) over ACTIVE
 
 | Table | Key columns | Constraints / indexes |
 |---|---|---|
-| `carts` | `user_id NULL`, `guest_token_hash NULL`, `expires_at` | Unique `user_id`; unique `guest_token_hash`. Guest carts merge into the user cart at login. |
+| `carts` | `user_id NULL`, `guest_token_hash NULL`, `expires_at` | Exactly one of `user_id` / `guest_token_hash` (CHECK); each unique. Guest carts expire after 30 days of inactivity. Guest carts merge into the user cart at login. |
 | `cart_items` | `cart_id`, `variant_id`, `qty` | Unique (`cart_id`, `variant_id`); `CHECK (qty BETWEEN 1 AND 20)` |
 | `wishlists` | `user_id` | Unique `user_id` |
-| `wishlist_items` | `wishlist_id`, `product_id`, `variant_id NULL` | Unique (`wishlist_id`, `product_id`, `variant_id`) |
+| `wishlist_items` | `wishlist_id`, `product_id` (product level; a size is chosen when adding to cart) | Unique (`wishlist_id`, `product_id`) |
 
 ### Promotions
 
 | Table | Key columns | Constraints / indexes |
 |---|---|---|
 | `coupons` | `code citext`, `description`, `type` (PERCENT, FLAT, FREE_SHIPPING), `value`, `max_discount NULL`, `min_order_value`, `starts_at`, `ends_at`, `usage_limit_total NULL`, `usage_limit_per_user`, `used_count`, `first_order_only`, `applicable_category_ids uuid[] NULL`, `status`, `version` | Unique `code` |
-| `coupon_redemptions` | `coupon_id`, `order_id`, `user_id NULL`, `phone NULL` (for guest limits), `discount_amount`, `status` (RESERVED, CONFIRMED, RELEASED) | Unique `order_id`; index (`coupon_id`, `user_id`) |
+| `coupon_redemptions` | `coupon_id`, `order_id` (FK added in M4 with `orders`), `user_id NULL`, `phone NULL` (for guest limits), `discount_amount`, `status` (RESERVED, CONFIRMED, RELEASED) | Unique `order_id`; index (`coupon_id`, `user_id`) |
 
 ### Orders
 

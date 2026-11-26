@@ -52,7 +52,18 @@ public class SecurityConfig {
             path(HttpMethod.GET, "/api/v1/categories"),
             path(HttpMethod.GET, "/api/v1/products"),
             path(HttpMethod.GET, "/api/v1/products/**"),
+            path(HttpMethod.GET, "/api/v1/shipping/pincodes/**"),
             path(null, "/api/v1/webhooks/**"));
+
+    /**
+     * Endpoints for guests and signed-in customers alike (cart, checkout). Unlike {@link #CUSTOMER_PUBLIC} the
+     * access cookie IS read here: a valid one identifies the customer, an expired one gets 401 so the client
+     * refreshes and retries (instead of silently switching to a guest cart).
+     */
+    static final RequestMatcher CUSTOMER_OPTIONAL = new OrRequestMatcher(
+            path(null, "/api/v1/cart"),
+            path(null, "/api/v1/cart/**"),
+            path(HttpMethod.POST, "/api/v1/checkout/quote"));
 
     static final RequestMatcher ADMIN_PUBLIC = new OrRequestMatcher(
             path(HttpMethod.POST, "/api/v1/admin/auth/login"),
@@ -105,6 +116,7 @@ public class SecurityConfig {
         common(http, csrfRepo, handlers);
         http.authorizeHttpRequests(auth -> auth
                         .requestMatchers(CUSTOMER_PUBLIC).permitAll()
+                        .requestMatchers(CUSTOMER_OPTIONAL).permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(rs -> rs
                         .bearerTokenResolver(new CookieBearerTokenResolver(

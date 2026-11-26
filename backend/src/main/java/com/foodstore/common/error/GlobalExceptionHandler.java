@@ -37,7 +37,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         if (ex.retryAfterSeconds() != null) {
             builder.header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.retryAfterSeconds()));
         }
-        return builder.body(ProblemFactory.of(ex.code(), ex.getMessage(), req.getRequestURI()));
+        ProblemDetail pd = ProblemFactory.of(ex.code(), ex.getMessage(), req.getRequestURI());
+        ex.properties().forEach(pd::setProperty);
+        return builder.body(pd);
     }
 
     @Override

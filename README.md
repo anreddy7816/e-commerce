@@ -3,7 +3,7 @@
 Single-vendor Indian food store (ghee, honey, pickles, oils, dry fruits…): Spring Boot backend, Next.js
 storefront and React admin portal. Brand name is a placeholder until the owner confirms it.
 
-> Status: **M2 (catalog + inventory) complete, awaiting review.** See [PROGRESS.md](PROGRESS.md).
+> Status: **M3 (cart, pricing, coupons, delivery) complete, awaiting review.** See [PROGRESS.md](PROGRESS.md).
 
 ## Documentation
 - [Requirements spec](ECOMMERCE_SPEC.md)
@@ -54,7 +54,9 @@ The API runs on http://localhost:8080. In the `dev` profile:
 - Swagger UI: http://localhost:8080/swagger-ui.html · OpenAPI JSON: http://localhost:8080/v3/api-docs
 - OTP codes are **written to the log** instead of being sent by SMS (`[DEV SMS] OTP for +91******3210 is …`)
 - A temporary JWT key is generated at startup, so sessions end when the app restarts
-- A **synthetic sample catalogue** is loaded (`db/seed-dev`): try
+- A **synthetic sample catalogue** is loaded (`db/seed-dev`) with sample PIN codes (e.g. 500034 Hyderabad,
+  560001 Bengaluru, 400001 Mumbai, 744101 Port Blair — no COD), delivery tiers and coupons (WELCOME10, FLAT100,
+  FREESHIP, GHEE15). Try
   `curl "http://localhost:8080/api/v1/products?q=ghee"` or `curl http://localhost:8080/api/v1/categories`.
   All names, prices, tax rates and licence numbers in it are placeholders.
 - Uploaded images are stored in `backend/storage/` and served at http://localhost:8080/media/…

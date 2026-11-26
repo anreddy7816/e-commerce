@@ -52,7 +52,7 @@ published as `docs/openapi.json` (ADR-13). Swagger UI is available at `/api/swag
 | `GET /me`, `PATCH /me` | 👤 | `{ id, fullName, email, phone, emailVerified, phoneVerified }` |
 | `POST /me/password` | 👤 | Change password (revokes other sessions) |
 | `GET/POST /addresses`, `PUT/DELETE /addresses/{id}`, `POST /addresses/{id}/default` | 👤 | DELETE archives |
-| `GET /cart` | 👤 or guest-cart cookie | `{ items: [{ variantId, productName, variantName, imageUrl, unitPrice, mrp, qty, lineTotal, available, maxQty }], itemsSubtotal, warnings: [...] }` |
+| `GET /cart` | 👤 or guest (`fs_cart` HttpOnly cookie, created on first add) | `{ items: [{ variantId, productId, productName, productSlug, variantName, sku, thumbUrl, mrp, unitPrice, qty, lineTotal, maxQty, problem: null|UNAVAILABLE|OUT_OF_STOCK|NOT_ENOUGH_STOCK }], itemCount, itemsSubtotal, hasProblems }`. A guest cart is merged into the account cart on the first cart call after sign-in. |
 | `PUT /cart/items/{variantId}` `{ qty }`, `DELETE /cart/items/{variantId}`, `DELETE /cart` | 👤/guest | Cart is merged into the user's cart at login |
 | `GET /wishlist`, `PUT /wishlist/items/{productId}`, `DELETE /wishlist/items/{productId}` | 👤 | |
 | `POST /checkout/quote` | 🎟 | See below |
@@ -122,8 +122,8 @@ Order response (201): `{ orderId, orderNumber, status, paymentMethod, grandTotal
 | Shipments | `POST /admin/orders/{id}/shipments` (manual: courier, awb, trackingUrl), `POST /admin/shipments/{id}/events`, (Phase 2: `/shiprocket`) | ORDERS |
 | Refunds | `GET /admin/refunds`, `POST /admin/refunds/{id}/approve`, `/reject`, `/mark-completed` | REFUNDS |
 | Customers | `GET /admin/customers`, `GET /admin/customers/{id}` (orders, addresses), `POST /admin/customers/{id}/disable`, `/cod-block` | SUPPORT |
-| Coupons | `GET/POST /admin/coupons`, `GET/PUT /admin/coupons/{id}`, `POST /admin/coupons/{id}/disable` | MARKETING |
-| Shipping config | `GET/PUT /admin/shipping/rates`, `POST /admin/shipping/pincodes/import` (CSV) | ADMIN |
+| Coupons | `GET/POST /admin/coupons`, `GET/PUT /admin/coupons/{id}` (PUT body `{version, coupon}`; code is immutable; `status: DISABLED` switches it off) | MARKETING |
+| Shipping config | `GET/PUT /admin/shipping/rates` (replace all tiers), `GET /admin/shipping/pincodes`, `POST /admin/shipping/pincodes/import` (`text/csv`: pincode,state_code,city,zone,cod_available,days_min,days_max,active) | SETTINGS |
 | Banners / pages | `GET/POST/PUT /admin/banners`, `GET/PUT /admin/pages/{slug}` | MARKETING |
 | Reviews | `GET /admin/reviews?status=PENDING`, `POST /admin/reviews/{id}/approve`, `/reject` (Phase 2) | SUPPORT |
 | Reports | `GET /admin/reports/sales?from&to&groupBy=day`, `/products`, `/gst` (Phase 2), CSV export | REPORTS |
