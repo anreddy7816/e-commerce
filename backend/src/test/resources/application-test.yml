@@ -3,6 +3,10 @@ app:
     issuer: foodstore-test
     cookie-secure: false
     otp-pepper: test-pepper-not-secret
+  storage:
+    local-dir: ${java.io.tmpdir}/foodstore-test-storage
+  scheduling:
+    enabled: false
 
 springdoc:
   api-docs:

@@ -91,17 +91,17 @@ erDiagram
 | `categories` | `parent_id NULL`, `name`, `slug`, `description`, `image_key`, `sort_order`, `status` (ACTIVE, HIDDEN), `seo_title`, `seo_description` | Unique `slug` |
 | `products` | `category_id`, `name`, `slug`, `short_description`, `description`, `status` (DRAFT, ACTIVE, ARCHIVED), `hsn_code`, `gst_rate NUMERIC(5,2)`, **food label fields**: `ingredients`, `allergens text[]`, `nutrition jsonb` (per-100 g/ml table), `storage_instructions`, `shelf_life_days`, `veg_mark` (VEG, NON_VEG), `manufacturer_name`, `manufacturer_address`, `packer_name`, `packer_address`, `fssai_license_no`, `country_of_origin` (default IN), `attributes jsonb` (category-specific extras, e.g. honey "floral source"), `seo_title`, `seo_description`, `search_vector tsvector GENERATED`, `avg_rating NUMERIC(2,1)`, `review_count` | Unique `slug`; GIN on `search_vector`; GIN trigram on `name`; index (`category_id`, `status`) |
 | `product_variants` | `product_id`, `sku`, `name` (e.g. "500 ml"), `net_quantity_value NUMERIC(10,3)`, `net_quantity_unit`, `mrp`, `price`, `compare_at_price NULL`, `weight_grams` (shipping weight), `length_cm`/`width_cm`/`height_cm`, `low_stock_threshold`, `status`, `sort_order` | Unique `sku`; `CHECK (price > 0 AND price <= mrp)` |
-| `product_images` | `product_id`, `variant_id NULL`, `storage_key`, `alt_text`, `width`, `height`, `sort_order` | Index (`product_id`, `sort_order`) |
+| `product_images` | `product_id`, `variant_id NULL`, `storage_key`, `thumb_key`, `alt_text`, `width`, `height`, `sort_order` | Index (`product_id`, `sort_order`) |
 
 ### Inventory
 
 | Table | Key columns | Constraints / indexes |
 |---|---|---|
 | `inventory_batches` | `variant_id`, `batch_code`, `manufactured_on date`, `best_before date NULL`, `received_on`, `cost_price NULL`, `qty_received`, `qty_on_hand`, `qty_reserved`, `status` (ACTIVE, QUARANTINED, DEPLETED, EXPIRED), `version` | Unique (`variant_id`, `batch_code`); `CHECK (qty_on_hand >= 0 AND qty_reserved >= 0 AND qty_reserved <= qty_on_hand)`; index (`variant_id`, `status`, `best_before`) for FEFO |
-| `inventory_movements` | `batch_id`, `type` (RECEIPT, RESERVE, RELEASE, COMMIT_SALE, RETURN, ADJUSTMENT, WRITE_OFF_EXPIRED, DAMAGE), `qty_delta`, `reserved_delta`, `reason`, `reference_type`, `reference_id`, `actor_id NULL` | Append-only; index (`batch_id`, `created_at`) |
+| `inventory_movements` | `batch_id`, `variant_id`, `type` (RECEIPT, RESERVE, RELEASE, COMMIT_SALE, RETURN, ADJUSTMENT, DAMAGE, WRITE_OFF_EXPIRED, QUARANTINE, RELEASE_QUARANTINE), `qty_after`, `qty_delta`, `reserved_delta`, `reason`, `reference_type`, `reference_id`, `actor_id NULL` | Append-only; index (`batch_id`, `created_at`) |
 | `stock_reservations` | `order_id`, `order_item_id`, `batch_id`, `qty`, `status` (ACTIVE, COMMITTED, RELEASED, EXPIRED), `expires_at` | Index (`status`, `expires_at`) for the expiry job; index `order_id` |
 
-Available to sell for a variant = Σ(`qty_on_hand − qty_reserved`) over ACTIVE batches where
+Available to sell for a variant = Σ(`qty_on_hand − qty_reserved`) over ACTIVE batches where Implemented as the view `sellable_stock` (ADR-26).
 `best_before IS NULL OR best_before >= today + min_remaining_shelf_days` (store setting, default 30).
 
 ### Cart and wishlist

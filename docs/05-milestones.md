@@ -32,7 +32,7 @@ flowchart LR
 - [x] API contract outline — [04](04-api-contract.md)
 - [x] Milestones (this file), PROGRESS.md, README skeleton, .gitignore
 
-### M1 — Backend foundation and auth (~24 h) ✅ (awaiting review)
+### M1 — Backend foundation and auth (~24 h) ✅
 Built with JDK 22 targeting Java 21. Docker Compose and the CI workflow are written but not yet run (no Docker locally; CI runs on first push).
 - [x] Maven project (Spring Boot 3.5.x, Java 21), Maven wrapper, profiles `dev`/`test`/`prod`, `.env.example`
 - [x] `infra/docker-compose.yml` (PostgreSQL 17 + backend); local-PostgreSQL alternative documented
@@ -46,12 +46,12 @@ Built with JDK 22 targeting Java 21. Docker Compose and the CI workflow are writ
 - [x] Tests: auth flows, token reuse, lockout, OTP limits, ownership 404s, admin vs customer audience
 - [x] GitHub Actions: backend build + tests (Testcontainers)
 
-### M2 — Catalog and inventory (~40 h)
-- [ ] `V2__catalog.sql`, `V3__inventory.sql`; dev seed (synthetic ghee/honey/pickle/oil/dry fruit products, variants, batches)
-- [ ] Public catalog API: category tree, product list (search, filters, sort, paging), product detail by slug
-- [ ] Admin: category CRUD, product CRUD with food label fields, variants and prices, image upload (local storage adapter, WebP sizes)
-- [ ] Inventory: batches (receive), adjustments, movements ledger, availability calculation (FEFO, minimum shelf life), expiry job, low-stock list
-- [ ] Tests: search/filter, slug uniqueness, price ≤ MRP, availability excludes expired/short-dated batches, audit on admin writes
+### M2 — Catalog and inventory (~40 h) ✅ (awaiting review)
+- [x] `V2__catalog.sql`, `V3__inventory.sql`; dev seed (synthetic ghee/honey/pickle/oil/dry fruit products, variants, batches)
+- [x] Public catalog API: category tree, product list (search, filters, sort, paging), product detail by slug
+- [x] Admin: category CRUD, product CRUD with food label fields, variants and prices, image upload (local storage adapter; resized JPEG/PNG main + thumbnail, WebP/AVIF via the storefront optimiser)
+- [x] Inventory: batches (receive), adjustments, movements ledger, availability calculation (FEFO, minimum shelf life), expiry job, low-stock list
+- [x] Tests: search/filter, slug uniqueness, price ≤ MRP, availability excludes expired/short-dated batches, audit on admin writes
 
 ### M3 — Cart, wishlist, pricing, coupons, delivery (~30 h)
 - [ ] `V4__…` migration; sample pincodes and delivery rates

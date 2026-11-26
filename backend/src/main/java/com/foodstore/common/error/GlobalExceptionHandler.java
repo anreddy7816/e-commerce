@@ -69,6 +69,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 ProblemFactory.of(ErrorCode.NOT_FOUND, "Resource not found", path(request)));
     }
 
+    @Override
+    protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
+            org.springframework.web.multipart.MaxUploadSizeExceededException ex, HttpHeaders headers,
+            HttpStatusCode status, WebRequest request) {
+        return ResponseEntity.status(413).body(
+                ProblemFactory.of(ErrorCode.FILE_TOO_LARGE, "The file is larger than the allowed limit", path(request)));
+    }
+
     /** Adds our {@code code} field to the Problem Details produced by the parent class. */
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body, HttpHeaders headers,

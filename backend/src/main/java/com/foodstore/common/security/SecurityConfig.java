@@ -49,6 +49,9 @@ public class SecurityConfig {
             path(HttpMethod.POST, "/api/v1/auth/logout"),
             path(HttpMethod.POST, "/api/v1/auth/otp/request"),
             path(HttpMethod.POST, "/api/v1/auth/otp/verify"),
+            path(HttpMethod.GET, "/api/v1/categories"),
+            path(HttpMethod.GET, "/api/v1/products"),
+            path(HttpMethod.GET, "/api/v1/products/**"),
             path(null, "/api/v1/webhooks/**"));
 
     static final RequestMatcher ADMIN_PUBLIC = new OrRequestMatcher(
@@ -121,6 +124,7 @@ public class SecurityConfig {
                 .exceptionHandling(e -> e.authenticationEntryPoint(handlers).accessDeniedHandler(handlers))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/media/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .anyRequest().denyAll());
         return http.build();

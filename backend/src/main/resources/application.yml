@@ -29,6 +29,10 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   threads:
     virtual:
       enabled: true
@@ -41,6 +45,15 @@ server:
 
 app:
   timezone: Asia/Kolkata
+  storage:
+    provider: ${STORAGE_PROVIDER:local}
+    local-dir: ${STORAGE_LOCAL_DIR:./storage}
+    public-base-url: ${STORAGE_PUBLIC_BASE_URL:/media}
+  catalog:
+    # Owner/adviser to confirm: when true, a product needs an FSSAI licence number before it can be published
+    require-fssai-to-publish: true
+  scheduling:
+    enabled: true
   security:
     issuer: ${APP_SECURITY_ISSUER:foodstore-dev}
     jwt-private-key: ${APP_SECURITY_JWT_PRIVATE_KEY:}

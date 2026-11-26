@@ -3,8 +3,8 @@
 Last updated: 2026-11-26
 
 ## Current milestone
-**M1 — Backend foundation and auth**: implemented and tested locally, **waiting for owner review**.
-Next: **M2 — Catalog and inventory**.
+**M2 — Catalog and inventory**: implemented and tested locally, **waiting for owner review**.
+Next: **M3 — Cart, wishlist, pricing, coupons, delivery**.
 
 ## Completed
 - 2026-11-26 — **M0**: architecture/ADRs, data model + ER diagrams, business rules + state machines, API
@@ -25,9 +25,26 @@ Next: **M2 — Catalog and inventory**.
   - springdoc OpenAPI; committed `docs/openapi.json` with a snapshot test; ArchUnit module-boundary rules.
   - Dockerfile, `infra/docker-compose.yml`, GitHub Actions workflow.
   - **Tests: 69 passing** (26 unit, 43 integration) — run against local PostgreSQL 18 via `TEST_DB_URL`.
+- 2026-11-26 — **M2**:
+  - Flyway `V2__catalog.sql` (categories, products with food-label fields, variants, images; full-text +
+    trigram indexes) and `V3__inventory.sql` (batches, movement ledger, `sellable_stock` view, min-shelf-life
+    setting). Dev-only synthetic seed `db/seed-dev/R__dev_seed.sql` (7 categories, 11 products, 18 variants,
+    18 batches incl. out-of-stock, low-stock and short-dated examples).
+  - Public API: category tree; product listing with full-text search, typo tolerance, category (incl.
+    sub-categories), price, stock and veg filters, 5 sort orders, paging; product page by slug with food info,
+    breadcrumb and in-stock / low-stock flags (exact counts are not exposed). 60 s `Cache-Control`.
+  - Admin catalog (permission CATALOG): categories (cycle/depth checks, delete only when empty), products
+    (draft → publish with completeness checks, unpublish, archive), variants (SKU unique, price ≤ MRP, last
+    active variant protected), optimistic locking via `version`, image upload/reorder/alt text/remove.
+  - Admin inventory (INVENTORY write, INVENTORY_READ read): receive batches (date checks), adjust
+    (ADJUSTMENT/DAMAGE/RETURN, never below reserved), quarantine/release, per-variant stock overview,
+    low-stock list, movement ledger; daily expiry job (00:15 IST, ShedLock) writes off expired batches.
+  - FEFO allocator (pure function, unit-tested) ready for M4 reservations.
+  - Money/decimals serialised as strings; standard `PageResponse`; local object storage served at `/media/**`.
+  - **Tests: 111 passing** (34 unit, 77 integration).
 
 ## Remaining
-See [docs/05-milestones.md](docs/05-milestones.md) (M2–M8, Phase 2, Phase 3).
+See [docs/05-milestones.md](docs/05-milestones.md) (M3–M8, Phase 2, Phase 3).
 
 ## Not yet verified
 | Item | Why | How it will be verified |
@@ -61,3 +78,16 @@ See [docs/05-milestones.md](docs/05-milestones.md) (M2–M8, Phase 2, Phase 3).
   account exists; it's the usual trade-off for usable sign-up and is limited by rate limiting.
 - Email verification and changing email/phone are not built yet (planned with the notifications work in M4).
 - Admin sign-in has no second factor yet (TOTP 2FA recommended before launch; would be a Phase 2 item).
+- **Publishing rules (owner to confirm):** a product can be published only with ingredients, manufacturer
+  name + address, veg/non-veg mark, GST rate, HSN code, an active variant, an active category and an FSSAI
+  licence number. The FSSAI requirement can be switched off (`app.catalog.require-fssai-to-publish`).
+- **Minimum remaining shelf life to sell = 30 days** (placeholder; store setting
+  `inventory.min_remaining_shelf_days`). Batches closer to their best-before are kept but not sold.
+- Typo-tolerant search catches typical misspellings (`honney`, `pikle`, `almnds`) but not very short words with
+  a missing letter (`gee` → ghee). Good enough for a catalogue of this size; a search engine is not needed yet.
+- Public catalogue responses are cacheable for 60 s, so admin changes can take up to a minute to appear when a
+  CDN/proxy caches them. The storefront (M6) will revalidate pages on demand.
+- Removing a product image keeps its files in storage (order history may show the thumbnail). An orphan-file
+  clean-up job is a later task.
+- Seed data uses the same placeholder GST rate (5%) and invented HSN/FSSAI numbers for every product; they are
+  only for local testing.

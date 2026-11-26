@@ -104,6 +104,28 @@ public abstract class IntegrationTest {
 
     // ------------------------------------------------------------------ helpers
 
+    private static final String STAFF_PASSWORD = "staff password for tests";
+
+    @Autowired
+    private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
+
+    /** Creates a staff user with the given roles and returns their admin access cookie. */
+    protected Cookie staffSession(String email, com.foodstore.common.security.RoleCode... roles) throws Exception {
+        java.util.UUID id = java.util.UUID.randomUUID();
+        jdbc.update("insert into users (id, email, password_hash, full_name) values (?, ?, ?, ?)",
+                id, email, passwordEncoder.encode(STAFF_PASSWORD), "Staff " + email);
+        for (com.foodstore.common.security.RoleCode role : roles) {
+            jdbc.update("insert into user_roles (user_id, role_id) select ?, id from roles where code = ?",
+                    id, role.name());
+        }
+        MvcResult login = mvc.perform(postJson("/api/v1/admin/auth/login",
+                Map.of("identifier", email, "password", STAFF_PASSWORD))).andReturn();
+        if (login.getResponse().getStatus() != 200) {
+            throw new IllegalStateException("Staff login failed: " + login.getResponse().getContentAsString());
+        }
+        return cookie(login, "fs_adm_at");
+    }
+
     protected String toJson(Object body) throws Exception {
         return json.writeValueAsString(body);
     }

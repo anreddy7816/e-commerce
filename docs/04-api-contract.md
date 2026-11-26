@@ -115,9 +115,9 @@ Order response (201): `{ orderId, orderNumber, status, paymentMethod, grandTotal
 | Resource | Endpoints | Permission |
 |---|---|---|
 | Dashboard | `GET /admin/dashboard` (today/7d/30d sales, orders by status, low stock, pending refunds) | any admin role |
-| Categories | `GET/POST /admin/categories`, `GET/PUT /admin/categories/{id}`, `POST /admin/categories/reorder` | CATALOG |
-| Products | `GET/POST /admin/products`, `GET/PUT /admin/products/{id}`, `POST /admin/products/{id}/archive`, `/variants` CRUD, `POST /admin/products/{id}/images` (multipart), `PUT /admin/products/{id}/images/order`, `DELETE /admin/images/{id}` | CATALOG |
-| Inventory | `GET /admin/inventory` (per-variant available/reserved/low-stock), `GET/POST /admin/inventory/batches`, `POST /admin/inventory/batches/{id}/adjust` `{ qtyDelta, reason }`, `GET /admin/inventory/movements` | INVENTORY |
+| Categories | `GET/POST /admin/categories`, `GET/PUT/DELETE /admin/categories/{id}` (PUT body `{version, category}`; DELETE only when empty) | CATALOG |
+| Products | `GET/POST /admin/products` (POST may include initial variants), `GET/PUT /admin/products/{id}` (PUT body `{version, product}`), `POST /admin/products/{id}/status` (ACTIVE/DRAFT/ARCHIVED), `POST /admin/products/{id}/variants`, `PUT /admin/variants/{id}`, `POST /admin/products/{id}/images` (multipart), `PUT /admin/products/{id}/images/order`, `PATCH/DELETE /admin/images/{id}` | CATALOG |
+| Inventory | `GET /admin/inventory` (per variant: on hand, reserved, sellable, short-dated, quarantined; `?lowStock=true`), `GET /admin/inventory/variants/{id}/batches`, `POST /admin/inventory/batches` (receive), `POST /admin/inventory/batches/{id}/adjust` `{qtyDelta, type, reason}`, `POST /admin/inventory/batches/{id}/status` (QUARANTINE/RELEASE), `GET /admin/inventory/movements` | INVENTORY (write), INVENTORY or INVENTORY_READ (read) |
 | Orders | `GET /admin/orders` (filters: status dimensions, date, payment method, q), `GET /admin/orders/{id}`, `POST /admin/orders/{id}/pack`, `/cancel`, `/cod-collected`, `GET /admin/orders/{id}/packing-slip` | ORDERS |
 | Shipments | `POST /admin/orders/{id}/shipments` (manual: courier, awb, trackingUrl), `POST /admin/shipments/{id}/events`, (Phase 2: `/shiprocket`) | ORDERS |
 | Refunds | `GET /admin/refunds`, `POST /admin/refunds/{id}/approve`, `/reject`, `/mark-completed` | REFUNDS |
