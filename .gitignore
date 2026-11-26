@@ -33,3 +33,13 @@ Thumbs.db
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Local dev database cluster (project-only)
+.localdb/
+
+# Eclipse / VS Code Java metadata
+.classpath
+.project
+.settings/
+.factorypath
+bin/

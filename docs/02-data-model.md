@@ -80,9 +80,9 @@ erDiagram
 | `users` | `email citext NULL`, `phone varchar(15) NULL` (E.164), `password_hash NULL`, `full_name`, `status` (ACTIVE, LOCKED, DISABLED), `email_verified_at`, `phone_verified_at`, `last_login_at`, `failed_login_count`, `locked_until` | Unique partial index on `email` and on `phone` (where not null); `CHECK (email IS NOT NULL OR phone IS NOT NULL)` |
 | `roles` | `code` (CUSTOMER, ADMIN, CATALOG_MANAGER, ORDER_MANAGER, SUPPORT), `name` | Unique `code`. Permission mapping is in code (enum → authorities). |
 | `user_roles` | `user_id`, `role_id` | PK (`user_id`, `role_id`) |
-| `refresh_tokens` | `user_id`, `token_hash char(64)`, `family_id uuid`, `audience` (CUSTOMER/ADMIN), `expires_at`, `revoked_at`, `replaced_by_id`, `user_agent`, `ip` | Unique `token_hash`; index `family_id` |
+| `refresh_tokens` | `user_id`, `token_hash varchar(64)`, `family_id uuid`, `audience` (CUSTOMER/ADMIN), `expires_at`, `revoked_at`, `replaced_by_id`, `user_agent`, `ip` | Unique `token_hash`; index `family_id` |
 | `otp_challenges` | `phone`, `purpose` (LOGIN, VERIFY_PHONE, GUEST_CHECKOUT), `code_hash`, `expires_at`, `attempts`, `consumed_at` | Index (`phone`, `created_at`) |
-| `addresses` | `user_id`, `label`, `full_name`, `phone`, `line1`, `line2`, `landmark`, `city`, `state_code` (ISO 3166-2:IN, e.g. `TG`), `pincode char(6)`, `is_default`, `archived_at` | Partial unique (`user_id`) where `is_default AND archived_at IS NULL`; `CHECK (pincode ~ '^[1-9][0-9]{5}$')` |
+| `addresses` | `user_id`, `label`, `full_name`, `phone`, `line1`, `line2`, `landmark`, `city`, `state_code` (ISO 3166-2:IN, e.g. `TS`), `pincode varchar(6)`, `is_default`, `archived_at` | Partial unique (`user_id`) where `is_default AND archived_at IS NULL`; `CHECK (pincode ~ '^[1-9][0-9]{5}$')` |
 
 ### Catalog
 
@@ -140,7 +140,7 @@ Available to sell for a variant = Σ(`qty_on_hand − qty_reserved`) over ACTIVE
 
 | Table | Key columns | Constraints / indexes |
 |---|---|---|
-| `serviceable_pincodes` | `pincode char(6)`, `state_code`, `city`, `zone`, `cod_available`, `delivery_days_min`, `delivery_days_max`, `active` | PK `pincode`. Seeded from a CSV supplied by the owner/courier. |
+| `serviceable_pincodes` | `pincode varchar(6)`, `state_code`, `city`, `zone`, `cod_available`, `delivery_days_min`, `delivery_days_max`, `active` | PK `pincode`. Seeded from a CSV supplied by the owner/courier. |
 | `delivery_rates` | `zone`, `min_order_value`, `fee`, `cod_fee` | Unique (`zone`, `min_order_value`). Fee = row with highest `min_order_value` ≤ subtotal. |
 | `shipments` | `order_id`, `provider` (MANUAL, SHIPROCKET), `courier_name`, `awb_number`, `tracking_url`, `provider_shipment_id`, `status`, `weight_grams`, `shipped_at`, `delivered_at`, `label_key` | Unique (`provider`, `awb_number`) |
 | `shipment_events` | `shipment_id`, `provider_event_id NULL`, `status`, `location`, `description`, `occurred_at`, `payload jsonb` | Unique (`shipment_id`, `provider_event_id`) |

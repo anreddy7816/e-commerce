@@ -201,7 +201,7 @@ this with a qualified adviser.** No health claims or reviews are invented in see
 | Topic | Placeholder used |
 |---|---|
 | Brand name / logo | "Desi Pantry" (config only), text logo |
-| Seller state / GSTIN | Telangana (`TG`), GSTIN `PLACEHOLDER` |
+| Seller state / GSTIN | Telangana (`TS`), GSTIN `PLACEHOLDER` |
 | GST rates per category | All configurable per product; seed uses an obviously labelled placeholder rate |
 | Delivery regions | Seed: a few sample pincodes in each zone (synthetic) |
 | Shipping fees / free threshold | ₹60 below ₹999, free above (placeholder) |

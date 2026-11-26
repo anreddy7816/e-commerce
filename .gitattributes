@@ -1,0 +1,5 @@
+# Shell scripts must keep LF endings (used in Docker/CI on Linux)
+* text=auto
+mvnw text eol=lf
+*.sh text eol=lf
+*.cmd text eol=crlf

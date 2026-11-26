@@ -25,26 +25,26 @@ flowchart LR
 
 ## Phase 1 — MVP (target 160–200 h)
 
-### M0 — Plan ✅ (this change)
+### M0 — Plan ✅
 - [x] Architecture and ADRs — [01](01-architecture.md)
 - [x] Data model and ER diagram — [02](02-data-model.md)
 - [x] Business rules and state machines — [03](03-business-rules-and-states.md)
 - [x] API contract outline — [04](04-api-contract.md)
 - [x] Milestones (this file), PROGRESS.md, README skeleton, .gitignore
 
-### M1 — Backend foundation and auth (~24 h)
-Prerequisite: **JDK 21 installed**. Docker recommended.
-- [ ] Maven project (Spring Boot 3.5.x, Java 21), Maven wrapper, profiles `dev`/`test`/`prod`, `.env.example`
-- [ ] `infra/docker-compose.yml` (PostgreSQL 17 + backend); local-PostgreSQL alternative documented
-- [ ] Common: Problem Details handler, error codes, money/time utilities, request-id filter, log redaction, audit service
-- [ ] Flyway `V1__identity.sql`
-- [ ] Register, login, refresh rotation with reuse detection, logout, CSRF, cookies
-- [ ] Mobile OTP (mock SMS adapter), rate limiting, account lockout
-- [ ] Separate admin audience/login; role → permission mapping; `--bootstrap-admin` command
-- [ ] `/me`, addresses CRUD (ownership enforced)
-- [ ] springdoc + `docs/openapi.json` snapshot check; ArchUnit module rules
-- [ ] Tests: auth flows, token reuse, lockout, OTP limits, ownership 404s, admin vs customer audience
-- [ ] GitHub Actions: backend build + tests (Testcontainers)
+### M1 — Backend foundation and auth (~24 h) ✅ (awaiting review)
+Built with JDK 22 targeting Java 21. Docker Compose and the CI workflow are written but not yet run (no Docker locally; CI runs on first push).
+- [x] Maven project (Spring Boot 3.5.x, Java 21), Maven wrapper, profiles `dev`/`test`/`prod`, `.env.example`
+- [x] `infra/docker-compose.yml` (PostgreSQL 17 + backend); local-PostgreSQL alternative documented
+- [x] Common: Problem Details handler, error codes, injectable clock, request-id filter, PII masking helpers + audit redaction, audit service (money utilities moved to M3 with pricing; a log-pattern redaction filter is in M7)
+- [x] Flyway `V1__identity.sql`
+- [x] Register, login, refresh rotation with reuse detection, logout, CSRF, cookies
+- [x] Mobile OTP (mock SMS adapter), rate limiting, account lockout
+- [x] Separate admin audience/login; role → permission mapping; `--bootstrap-admin` command
+- [x] `/me`, addresses CRUD (ownership enforced)
+- [x] springdoc + `docs/openapi.json` snapshot check; ArchUnit module rules
+- [x] Tests: auth flows, token reuse, lockout, OTP limits, ownership 404s, admin vs customer audience
+- [x] GitHub Actions: backend build + tests (Testcontainers)
 
 ### M2 — Catalog and inventory (~40 h)
 - [ ] `V2__catalog.sql`, `V3__inventory.sql`; dev seed (synthetic ghee/honey/pickle/oil/dry fruit products, variants, batches)

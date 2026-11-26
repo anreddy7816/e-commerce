@@ -1,0 +1,14 @@
+app:
+  security:
+    issuer: foodstore-test
+    cookie-secure: false
+    otp-pepper: test-pepper-not-secret
+
+springdoc:
+  api-docs:
+    enabled: true
+
+logging:
+  level:
+    root: WARN
+    com.foodstore: INFO

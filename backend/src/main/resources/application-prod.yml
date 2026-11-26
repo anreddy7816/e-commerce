@@ -1,0 +1,23 @@
+# Production: every secret must be provided; startup fails otherwise.
+app:
+  security:
+    issuer: ${APP_SECURITY_ISSUER}
+    require-configured-keys: true
+    cookie-secure: true
+
+server:
+  # Trust X-Forwarded-* only from the reverse proxy on the private network (Tomcat RemoteIpValve defaults).
+  forward-headers-strategy: native
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  structured:
+    format:
+      console: ecs
+  level:
+    root: INFO

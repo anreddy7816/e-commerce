@@ -1,0 +1,42 @@
+# Local development stack: PostgreSQL + backend.
+#   cp ../.env.example ../.env   (then edit values)
+#   docker compose --env-file ../.env up --build
+# Only PostgreSQL:  docker compose up db
+name: foodstore
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-foodstore}
+      POSTGRES_USER: ${POSTGRES_USER:-foodstore}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ../backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-foodstore}
+      DB_USERNAME: ${POSTGRES_USER:-foodstore}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      APP_SECURITY_ISSUER: ${APP_SECURITY_ISSUER:-foodstore-dev}
+      APP_SECURITY_JWT_PRIVATE_KEY: ${APP_SECURITY_JWT_PRIVATE_KEY:-}
+      APP_SECURITY_JWT_PUBLIC_KEY: ${APP_SECURITY_JWT_PUBLIC_KEY:-}
+      APP_SECURITY_OTP_PEPPER: ${APP_SECURITY_OTP_PEPPER:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  pgdata:

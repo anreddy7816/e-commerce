@@ -75,7 +75,7 @@ catalog/
 ```
 
 Rules (enforced with ArchUnit tests from M1):
-- Controllers never return entities; DTOs are mapped explicitly (MapStruct).
+- Controllers never return entities; DTOs are Java records mapped explicitly (static `of(...)` factories; MapStruct only if mapping volume grows).
 - A module may call another module only through its `application` service interfaces — never its
   repositories or entities.
 - External providers are hidden behind ports (`PaymentGateway`, `ShippingProvider`, `SmsSender`,
@@ -86,7 +86,7 @@ Rules (enforced with ArchUnit tests from M1):
 | # | Decision | Reasoning / alternatives |
 |---|---|---|
 | ADR-01 | **Modular monolith**, one deployable JAR | Spec requirement; one small team; modules can be extracted later. |
-| ADR-02 | **Java 21, Spring Boot 3.5.x, Maven** | Spec. ⚠ The dev machine has JDK 17; JDK 21 must be installed before M1 (see PROGRESS.md). |
+| ADR-02 | **Java 21, Spring Boot 3.5.x, Maven** | Spec. Compiled with `--release 21`; CI and Docker use JDK 21. The dev machine builds with its installed JDK 22 (it can target 21). ⚠ Spring Boot 3.5 open-source support ended in mid-2026; plan an upgrade to Boot 4.x (see PROGRESS.md). |
 | ADR-03 | **UUID primary keys** everywhere, generated in the application (time-ordered) | No enumeration of IDs via the API; safe to generate before insert. Human-friendly numbers kept separately (`order_number`, `invoice_number`). |
 | ADR-04 | **Money = `BigDecimal` / `NUMERIC(12,2)`**, INR only, `RoundingMode.HALF_UP` at paise | Never floats. Razorpay amounts converted to integer paise only at the adapter boundary. |
 | ADR-05 | **Displayed prices include GST** (Indian B2C/MRP practice). Tax is back-calculated per line: `tax = price × rate / (100 + rate)` | Rates per product (HSN) are configuration. CGST+SGST when the shipping state equals the seller's state, IGST otherwise. **Owner must verify rates with a tax adviser.** |

@@ -1,0 +1,14 @@
+# Local development: http (no Secure cookies), ephemeral JWT key, API docs on, mock providers.
+app:
+  security:
+    cookie-secure: false
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+logging:
+  level:
+    com.foodstore: DEBUG
