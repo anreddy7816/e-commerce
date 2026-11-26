@@ -1,0 +1,135 @@
+# 04 — API contract outline (`/api/v1`)
+
+Status: **Draft for owner review** (2026-11-26). This document gives the endpoint inventory and the most
+important payloads. Exact DTOs are written as Java records at the start of each milestone, reviewed, and
+published as `docs/openapi.json` (ADR-13). Swagger UI is available at `/api/swagger-ui` in dev only.
+
+## Conventions
+
+- JSON, camelCase. Money as **strings** with 2 decimals (`"499.00"`) so no client loses precision.
+  Dates `YYYY-MM-DD`; timestamps ISO-8601 with offset (UTC).
+- Pagination: `?page=0&size=20&sort=price,asc` → `{ "items": [...], "page": 0, "size": 20, "totalItems": 134, "totalPages": 7 }`. `size` ≤ 100.
+- Errors (RFC 9457):
+  ```json
+  { "type": "https://errors.foodstore.local/out-of-stock", "title": "Out of stock", "status": 409,
+    "code": "OUT_OF_STOCK", "detail": "Only 2 left of Ghee 500 ml", "instance": "/api/v1/orders",
+    "requestId": "8f2c…", "errors": [ { "field": "items[0].qty", "message": "max 2" } ] }
+  ```
+- Auth: cookies `access_token` (path `/api`) and `refresh_token` (path `/api/v1/auth`), both HttpOnly.
+  Unsafe methods need the `X-XSRF-TOKEN` header. Legend below: 🌐 public, 👤 customer, 🎟 customer or guest token, 🛠 admin (permission).
+- Idempotency: `POST /orders`, `POST /payments/razorpay/order` and admin refund actions require an `Idempotency-Key` (UUID).
+
+## Public / auth
+
+| Method & path | | Notes |
+|---|---|---|
+| `POST /auth/register` | 🌐 | `{ fullName, email, phone?, password }` → 201, sets cookies, returns `MeResponse` |
+| `POST /auth/login` | 🌐 | `{ identifier (email or phone), password }` |
+| `POST /auth/otp/request` | 🌐 | `{ phone, purpose }` → 202 (same response whether or not the phone exists) |
+| `POST /auth/otp/verify` | 🌐 | `{ phone, code }` → logs in (creates the account if new, purpose LOGIN) |
+| `POST /auth/refresh` | 🌐 (cookie) | Rotates the refresh token |
+| `POST /auth/logout` | 👤 | Revokes the token family, clears cookies |
+| `GET /auth/csrf` | 🌐 | Issues the `XSRF-TOKEN` cookie |
+| `POST /admin/auth/login`, `/admin/auth/refresh`, `/admin/auth/logout` | 🌐 | Admin audience; separate cookie names |
+
+## Catalog and content (public)
+
+| Method & path | Notes |
+|---|---|
+| `GET /categories` | Tree: `[{ id, name, slug, imageUrl, children: [...] }]` |
+| `GET /products` | Query: `q`, `category` (slug), `minPrice`, `maxPrice`, `inStock`, `sort` (`relevance`, `price_asc`, `price_desc`, `newest`, `rating`), paging → `ProductSummary[]` `{ id, slug, name, imageUrl, priceFrom, mrpFrom, inStock, avgRating, reviewCount, variants: [{id,name}] }` |
+| `GET /products/{slug}` | `ProductDetail`: summary + description, images, variants `[{ id, sku, name, netQuantity, mrp, price, inStock, lowStock }]`, food info (ingredients, allergens, nutrition, storage, vegMark, manufacturer, packer, fssaiLicenseNo, countryOfOrigin, shelfLifeDays), seo |
+| `GET /products/{id}/reviews` | Approved reviews, paginated |
+| `GET /banners?placement=HOME_HERO` | Active banners |
+| `GET /pages/{slug}` | Static content pages |
+| `GET /shipping/pincodes/{pincode}` | `{ serviceable, codAvailable, deliveryDaysMin, deliveryDaysMax }` |
+| `GET /store/info` | Public settings: name, support phone, WhatsApp link, FSSAI number |
+
+## Customer
+
+| Method & path | | Notes |
+|---|---|---|
+| `GET /me`, `PATCH /me` | 👤 | `{ id, fullName, email, phone, emailVerified, phoneVerified }` |
+| `POST /me/password` | 👤 | Change password (revokes other sessions) |
+| `GET/POST /addresses`, `PUT/DELETE /addresses/{id}`, `POST /addresses/{id}/default` | 👤 | DELETE archives |
+| `GET /cart` | 👤 or guest-cart cookie | `{ items: [{ variantId, productName, variantName, imageUrl, unitPrice, mrp, qty, lineTotal, available, maxQty }], itemsSubtotal, warnings: [...] }` |
+| `PUT /cart/items/{variantId}` `{ qty }`, `DELETE /cart/items/{variantId}`, `DELETE /cart` | 👤/guest | Cart is merged into the user's cart at login |
+| `GET /wishlist`, `PUT /wishlist/items/{productId}`, `DELETE /wishlist/items/{productId}` | 👤 | |
+| `POST /checkout/quote` | 🎟 | See below |
+| `POST /orders` | 🎟 | See below |
+| `GET /orders` | 👤 | Order history (summary) |
+| `GET /orders/{id}` | 🎟 | Full order with items, statuses, shipment timeline, refunds |
+| `POST /orders/{id}/cancel` | 🎟 | `{ reason }`; only while UNFULFILLED |
+| `POST /orders/{id}/refund-requests` | 👤 | `{ reason, comment, items?: [{ orderItemId, qty }], imageIds? }` (Phase 2 for returns) |
+| `POST /products/{id}/reviews` | 👤 | Verified purchase only; created as PENDING (Phase 2) |
+
+### `POST /checkout/quote` and `POST /orders`
+
+Request (same body for both; `POST /orders` adds the `Idempotency-Key` header):
+
+```json
+{
+  "items": [ { "variantId": "0193…", "qty": 2 } ],
+  "shippingAddressId": "0193…",
+  "shippingAddress": null,
+  "guest": null,
+  "couponCode": "WELCOME10",
+  "paymentMethod": "ONLINE",
+  "customerNote": "Please call before delivery"
+}
+```
+
+- Logged-in customers send `shippingAddressId`; guests send `shippingAddress` (full object) plus
+  `guest: { email, phone }`. Items are taken from the request (the storefront sends the current cart),
+  so the quote is reproducible.
+
+Quote response:
+
+```json
+{
+  "lines": [ { "variantId": "…", "name": "A2 Cow Ghee – 500 ml", "qty": 2, "unitPrice": "699.00",
+               "lineTotal": "1398.00", "discount": "139.80", "taxableValue": "1198.29",
+               "gstRate": "5.00", "tax": "59.91" } ],
+  "itemsSubtotal": "1398.00", "discountTotal": "139.80", "shippingFee": "0.00", "codFee": "0.00",
+  "taxTotal": "59.91", "grandTotal": "1258.20",
+  "coupon": { "code": "WELCOME10", "applied": true, "message": null },
+  "codAvailable": true, "estimatedDelivery": { "minDays": 3, "maxDays": 6 },
+  "warnings": []
+}
+```
+(Figures are illustrative, not real prices or tax rates.)
+
+Order response (201): `{ orderId, orderNumber, status, paymentMethod, grandTotal, guestAccessToken? (only once, for guests), payment: { required: true } }`.
+
+## Payments and webhooks
+
+| Method & path | | Notes |
+|---|---|---|
+| `POST /payments/razorpay/order` | 🎟 | `{ orderId }` → `{ keyId, razorpayOrderId, amountPaise, currency, prefill: { name, email, contact } }` |
+| `POST /payments/razorpay/verify` | 🎟 | `{ orderId, razorpayOrderId, razorpayPaymentId, razorpaySignature }` → `{ orderStatus, paymentStatus }` |
+| `POST /webhooks/razorpay` | signature | Raw body, `X-Razorpay-Signature`, `x-razorpay-event-id` |
+| `POST /webhooks/shiprocket` | token | Phase 2 |
+
+## Admin (`/api/v1/admin/**`, all 🛠)
+
+| Resource | Endpoints | Permission |
+|---|---|---|
+| Dashboard | `GET /admin/dashboard` (today/7d/30d sales, orders by status, low stock, pending refunds) | any admin role |
+| Categories | `GET/POST /admin/categories`, `GET/PUT /admin/categories/{id}`, `POST /admin/categories/reorder` | CATALOG |
+| Products | `GET/POST /admin/products`, `GET/PUT /admin/products/{id}`, `POST /admin/products/{id}/archive`, `/variants` CRUD, `POST /admin/products/{id}/images` (multipart), `PUT /admin/products/{id}/images/order`, `DELETE /admin/images/{id}` | CATALOG |
+| Inventory | `GET /admin/inventory` (per-variant available/reserved/low-stock), `GET/POST /admin/inventory/batches`, `POST /admin/inventory/batches/{id}/adjust` `{ qtyDelta, reason }`, `GET /admin/inventory/movements` | INVENTORY |
+| Orders | `GET /admin/orders` (filters: status dimensions, date, payment method, q), `GET /admin/orders/{id}`, `POST /admin/orders/{id}/pack`, `/cancel`, `/cod-collected`, `GET /admin/orders/{id}/packing-slip` | ORDERS |
+| Shipments | `POST /admin/orders/{id}/shipments` (manual: courier, awb, trackingUrl), `POST /admin/shipments/{id}/events`, (Phase 2: `/shiprocket`) | ORDERS |
+| Refunds | `GET /admin/refunds`, `POST /admin/refunds/{id}/approve`, `/reject`, `/mark-completed` | REFUNDS |
+| Customers | `GET /admin/customers`, `GET /admin/customers/{id}` (orders, addresses), `POST /admin/customers/{id}/disable`, `/cod-block` | SUPPORT |
+| Coupons | `GET/POST /admin/coupons`, `GET/PUT /admin/coupons/{id}`, `POST /admin/coupons/{id}/disable` | MARKETING |
+| Shipping config | `GET/PUT /admin/shipping/rates`, `POST /admin/shipping/pincodes/import` (CSV) | ADMIN |
+| Banners / pages | `GET/POST/PUT /admin/banners`, `GET/PUT /admin/pages/{slug}` | MARKETING |
+| Reviews | `GET /admin/reviews?status=PENDING`, `POST /admin/reviews/{id}/approve`, `/reject` (Phase 2) | SUPPORT |
+| Reports | `GET /admin/reports/sales?from&to&groupBy=day`, `/products`, `/gst` (Phase 2), CSV export | REPORTS |
+| Settings | `GET/PUT /admin/settings` | ADMIN |
+| Users | `GET/POST /admin/users`, `PUT /admin/users/{id}/roles` | ADMIN |
+| Audit | `GET /admin/audit-logs` | ADMIN |
+
+Role → permission mapping: `ADMIN` = all; `CATALOG_MANAGER` = CATALOG, INVENTORY; `ORDER_MANAGER` =
+ORDERS, REFUNDS, INVENTORY (read); `SUPPORT` = SUPPORT, ORDERS (read); `MARKETING` is part of ADMIN for now.
