@@ -47,6 +47,8 @@ stateDiagram-v2
   is CAPTURED with `amount == orders.grand_total` and `currency == INR`.
 - Statuses only move forward: a late `payment.authorized` arriving after `payment.captured` is recorded in
   `payment_events` but doesn't change anything.
+- **Exception (M4):** `FAILED → CAPTURED` is allowed. Razorpay documents that a `payment.failed` can be
+  followed by `payment.captured` for the same payment (e.g. UPI retries), so a capture always wins.
 - If a capture arrives for an order that has already been CANCELLED (reservation expired), the system tries to
   re-reserve stock. If that succeeds, the order is reinstated as CONFIRMED; if not, it raises an automatic
   full refund and an admin alert.
@@ -167,6 +169,45 @@ APPROVED refund for the amount paid automatically.
 **Expired stock:** a daily job marks batches past `best_before` as EXPIRED and writes them off
 (movement WRITE_OFF_EXPIRED). Batches inside the minimum remaining shelf life are not sold but stay visible to admins.
 
+**As implemented in M4:**
+- *Idempotency:* the key row is inserted inside the order transaction. A parallel request with the same key
+  waits for the first; it then gets the stored response (201, header `Idempotent-Replayed: true`) or, if the
+  first failed (e.g. out of stock), runs normally. **Failed requests don't use up the key.** Keys are kept
+  24 h and are scoped to the caller (account, or guest phone + email). Guest access tokens are stored only as
+  hashes, so a replayed guest request returns a **new** token and the previous one stops working.
+- *Lock order* is always: order row → stock batches (variants by id, batches FEFO) → coupon row. This is what
+  keeps concurrent checkouts, cancellations and payment captures from deadlocking.
+- *Stock reservation* is all-or-nothing: every line's batches are locked and allocated first; only if all
+  lines fit is anything reserved. Otherwise `409 OUT_OF_STOCK` lists `{variantId, requested, available}`.
+- *Coupon use* is an atomic `UPDATE coupons SET used_count = used_count + 1 WHERE used_count < limit`; the
+  per-customer limit is re-counted while that row lock is held. A coupon that can't be applied fails the
+  order with `422 COUPON_INVALID` and the same `rejection` values as the quote.
+- *Order numbers* (`FS-2026-001001`) and refund numbers (`RF-2026-000001`) come from PostgreSQL sequences, so
+  checkouts never wait on a shared counter. A rolled-back checkout leaves a gap, which is acceptable for these
+  numbers. GST invoice numbers (Phase 2) must be gap-free and will use `number_sequences` instead.
+- *Customer cancellation* is allowed while PENDING_PAYMENT, or CONFIRMED and UNFULFILLED. *Admin cancellation*
+  is also allowed while PACKED. Cancelling a COD order sets `cod_status = NOT_COLLECTED`. The coupon use is
+  given back on every cancellation.
+- *Payment window:* the expiry job runs every minute. For each overdue order it first asks the provider for
+  the order's payments. A capture found there confirms the order instead of cancelling it. If the provider
+  can't be reached, the order is **left alone** until the next run, because it is never cancelled on a guess.
+  Orders where Checkout was never opened are cancelled without asking the provider.
+- *Late capture:* reinstating is attempted only for orders cancelled with reason PAYMENT_TIMEOUT. A payment
+  for an order the customer or an admin cancelled is refunded (`LATE_PAYMENT`). A second captured payment
+  for an already-paid order is refunded too (`DUPLICATE_PAYMENT`).
+- *Amount mismatch:* a capture whose amount or currency differs from the order is recorded on the payment
+  (`failureReason = AMOUNT_MISMATCH…`), logged as an error, and **not** applied. Someone has to review it.
+- *Refunds (M4):* created APPROVED automatically (cancelled paid order, late or duplicate payment). An admin
+  pays the money back outside the system (Razorpay dashboard or bank/UPI) and records it with
+  `POST /admin/refunds/{id}/mark-completed {reference}`. The order then becomes REFUNDED or
+  PARTIALLY_REFUNDED; refunds of duplicate payments don't count towards that. Calling the Razorpay refunds API
+  is Phase 2.
+- *Notifications:* COD confirmations are queued at placement. An online order's confirmation is queued at
+  placement but **held**, and is only sent once the payment is captured. This lets a guest's one-time link
+  token go into the email without being stored anywhere else. If the order is cancelled first, the held
+  message is deleted. Tokens are removed from the outbox once a message is sent or given up on. Customers
+  with no email address (OTP sign-ups) get an SMS instead.
+
 ## 4. Razorpay
 
 - Create: backend creates the Razorpay order (`amount` in paise = `grand_total × 100`, `currency=INR`,
@@ -183,7 +224,26 @@ APPROVED refund for the amount paid automatically.
 - Reconciliation job (every 15 min): for PENDING_PAYMENT orders older than 5 min and PROCESSING refunds,
   fetch status from the Razorpay API and apply the same handlers (this covers missed webhooks).
 - No card data is ever received or stored; only Razorpay ids, method type and failure codes.
-- Exact signature formats will be re-checked against Razorpay's current docs when M4 is implemented.
+- Signature formats, API shapes and webhook behaviour were re-checked against Razorpay's docs on 2026-11-27.
+  Razorpay's checkout guide signs `order_id + "|" + razorpay_payment_id` using **the order id our server
+  created**, so we check the signature against our stored provider order and not just the id the browser
+  sends. Webhooks must be answered with 2xx **within 5 s**; failed deliveries are retried for 24 h, then the
+  webhook is disabled. Event order is not guaranteed and duplicates are expected.
+- **As implemented in M4:**
+  - `POST /payments/razorpay/order` reuses the newest provider order of the order (several attempts are fine
+    until one is captured). It is idempotent by design, so no `Idempotency-Key` is needed.
+  - The verify callback checks the signature *before* calling Razorpay, so random callers can't make us call
+    the API. If the fetched payment is only `authorized`, the order stays pending until the capture arrives.
+  - The webhook signature is checked before anything is stored; bad or missing signatures get 400 and leave
+    no row. If processing fails, the event is stored with `processing_error` and still answered 200. A
+    redelivery of a failed event is processed again, and reconciliation also picks it up.
+  - Stored event payloads have personal and instrument fields removed (email, contact, vpa, card, bank
+    account, notes…).
+  - Reconciliation runs every 5 min for PENDING_PAYMENT orders older than 5 min. Every path (callback,
+    webhook, reconciliation, expiry check) goes through the same `PaymentStateService.apply`.
+  - `refund.*` events are stored but not acted on yet (refunds are manual in M4).
+  - In dev/test, `MockPaymentGateway` replaces Razorpay, and `POST /api/v1/dev/mock-checkout/{razorpayOrderId}`
+    plays the Checkout popup. Neither exists in the `prod` profile.
 
 ## 5. Shipping
 
@@ -198,7 +258,7 @@ APPROVED refund for the amount paid automatically.
 | Area | Rule |
 |---|---|
 | Customer endpoints | Every query filters by `user_id = principal`; accessing another user's resource returns **404** (no existence leak). |
-| Guest orders | `GET /orders/{id}` with `X-Guest-Token`: token is 32 random bytes, stored as SHA-256 and only valid for that order. Shown once on the confirmation page and in the email link. |
+| Guest orders | `GET /orders/{id}` with `X-Guest-Token`: token is 32 random bytes, stored as SHA-256 and only valid for that order. Shown once on the confirmation page and in the email link (`/orders/{id}#token=…`: in the URL fragment, which browsers never send to servers). Account orders can't be opened with a token; guest orders can't be opened by signing in. |
 | Admin endpoints | Audience `admin` + role/permission (`@PreAuthorize`). Every write is audited. |
 | Login | Generic error messages; lockout after 5 failures for 15 min ⚙; rate limit by IP and identifier. |
 | OTP | 6 digits, 5 min expiry, max 5 verify attempts, max 3 requests / 15 min per phone and 10 / hour per IP; codes stored hashed; mock SMS sender in dev (code written to the log in dev only). |

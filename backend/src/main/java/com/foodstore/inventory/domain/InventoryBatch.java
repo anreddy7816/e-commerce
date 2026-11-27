@@ -121,6 +121,58 @@ public class InventoryBatch extends BaseEntity {
         return writeOff;
     }
 
+    // ------------------------------------------------------------------ order reservations (row-locked by caller)
+
+    /** Holds {@code qty} unreserved units for an order. */
+    public void reserve(int qty) {
+        if (qty <= 0 || qty > available() || status != Status.ACTIVE) {
+            throw new IllegalStateException("Cannot reserve " + qty + " from batch " + batchCode);
+        }
+        qtyReserved += qty;
+    }
+
+    /** Gives reserved units back to sellable stock (order cancelled or payment timed out). */
+    public void releaseReserved(int qty) {
+        if (qty <= 0 || qty > qtyReserved) {
+            throw new IllegalStateException("Cannot release " + qty + " reserved units of batch " + batchCode);
+        }
+        qtyReserved -= qty;
+        if (status == Status.EXPIRED && qtyOnHand > 0) {
+            // reserved units survived the expiry write-off; now that nobody holds them, they're written off too
+            qtyOnHand -= qty;
+        }
+    }
+
+    /** The order is confirmed: reserved units leave stock. */
+    public void commitReserved(int qty) {
+        if (qty <= 0 || qty > qtyReserved) {
+            throw new IllegalStateException("Cannot commit " + qty + " reserved units of batch " + batchCode);
+        }
+        qtyReserved -= qty;
+        qtyOnHand -= qty;
+        if (qtyOnHand == 0 && status == Status.ACTIVE) {
+            status = Status.DEPLETED;
+        }
+    }
+
+    /**
+     * Units of a confirmed order come back (cancelled before dispatch). Returns false when the batch has
+     * expired meanwhile: the caller then records a write-off instead of adding sellable stock.
+     */
+    public boolean returnUnits(int qty) {
+        if (qty <= 0) {
+            throw new IllegalStateException("Return quantity must be positive");
+        }
+        if (status == Status.EXPIRED) {
+            return false;
+        }
+        qtyOnHand += qty;
+        if (status == Status.DEPLETED) {
+            status = Status.ACTIVE;
+        }
+        return true;
+    }
+
     public boolean isPastBestBefore(LocalDate today) {
         return bestBefore != null && bestBefore.isBefore(today);
     }

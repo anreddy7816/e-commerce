@@ -1,10 +1,10 @@
 # Progress
 
-Last updated: 2026-11-26
+Last updated: 2026-11-27
 
 ## Current milestone
-**M3 — Cart, wishlist, pricing, coupons, delivery**: implemented and tested locally, **waiting for owner review**.
-Next: **M4 — Orders, payments, COD**.
+**M4 — Orders, payments, COD**: implemented and tested locally, **waiting for owner review**.
+Next: **M5 — Admin portal MVP** (starting with the fulfilment backend: shipments, pack/ship, COD collected).
 
 ## Completed
 - 2026-11-26 — **M0**: architecture/ADRs, data model + ER diagrams, business rules + state machines, API
@@ -57,6 +57,37 @@ Next: **M4 — Orders, payments, COD**.
     and per-customer limits, first-order-only. Admin API with audit.
   - Admin API for delivery tiers (replace all) and PIN-code CSV import with per-row error report.
   - **Tests: 153 passing** (45 unit incl. 2,000 random-basket rounding checks, 108 integration).
+- 2026-11-27 — **M4**:
+  - Flyway `V5__orders_payments.sql`: orders (four status dimensions with CHECKs, address/amount snapshots),
+    order_items (price/tax/product snapshot), stock_reservations, idempotency_keys, payments (one row per
+    attempt), payment_events, refunds, notification_outbox; order/refund number sequences; FK from
+    coupon_redemptions to orders.
+  - `POST /orders` for customers and guests, in one transaction: required `Idempotency-Key` (replays return
+    the first response; failed requests don't burn the key), same pricing as the quote, all-or-nothing FEFO
+    stock reservation with row locks in a fixed order, atomic coupon use (total and per-customer limits
+    re-checked under the lock), snapshots, order number `FS-2026-001001`. COD → confirmed and stock committed
+    at once; online → 15-minute payment window. Ordered items leave a signed-in customer's cart.
+  - Guest orders: 32-byte access token (stored hashed), shown once, sent as `X-Guest-Token`; email link
+    carries it in the URL fragment. Customer order history and detail; customer cancellation (unpaid, or
+    confirmed and not yet prepared) returns or releases stock, gives the coupon back and refunds paid orders.
+  - Payments: `PaymentGateway` port with a Razorpay REST adapter and an in-memory mock (dev/test only, plus a
+    dev-only mock Checkout endpoint). Start checkout (reuses the provider order), verify callback (constant-time
+    HMAC check, then API fetch), webhook (raw-body HMAC check before storing, dedupe on event id, personal data
+    stripped, out-of-order events never move a payment backwards, a capture after a failure wins),
+    reconciliation every 5 min, payment-window expiry every minute that asks the provider before cancelling
+    (and does nothing if the provider is down). Late payments reinstate a timed-out order if stock allows,
+    otherwise they are refunded; duplicate payments are refunded; amount mismatches are flagged, not applied.
+  - Refunds: created APPROVED automatically; admin marks them completed with a reference → order
+    REFUNDED/PARTIALLY_REFUNDED.
+  - Notifications: transactional outbox, dispatcher every 30 s with back-off (DEAD after 6 tries), mock
+    email/SMS senders, order confirmed/cancelled templates. Online confirmations are held until payment.
+  - Admin API: orders list (status dimensions, dates, order number / phone / email), detail with stock
+    reservations, audited cancel (ORDERS; read with ORDERS_READ); refunds list/complete (REFUNDS).
+  - Razorpay formats re-checked against Razorpay's docs (2026-11-27); docs/03 §3–4 updated with the details.
+  - **Tests: 213 passing** (58 unit, 155 integration), including 8 parallel checkouts on the last units, coupon
+    limits under parallel checkouts, parallel requests with one idempotency key, duplicate/out-of-order/unsigned
+    webhooks, amount mismatch, failed then successful payments, payment after the window, provider outage, COD,
+    cancellations returning stock, and the Razorpay adapter against a local fake HTTP server.
 
 ## Remaining
 See [docs/05-milestones.md](docs/05-milestones.md) (M4–M8, Phase 2, Phase 3).
@@ -67,7 +98,8 @@ See [docs/05-milestones.md](docs/05-milestones.md) (M4–M8, Phase 2, Phase 3).
 | Docker image and `docker compose up` | Docker isn't installed on the dev machine | Install Docker Desktop, or first CI run |
 | Testcontainers path of the integration tests | Same | GitHub Actions on first push |
 | GitHub Actions workflow | No remote repository yet | Push to GitHub |
-| `prod` profile startup | Needs real keys, and a real SMS adapter (no mock in prod by design) | M4/M8 |
+| `prod` profile startup | Needs real keys, and real SMS **and email** adapters (no mocks in prod by design) | M8 |
+| Razorpay test mode end to end | No test keys yet; the adapter is tested against a local fake of the API | Owner provides `rzp_test_…` keys + webhook secret; run the README steps with a tunnel |
 
 ## Dev machine notes
 | Item | Status |
@@ -107,8 +139,27 @@ See [docs/05-milestones.md](docs/05-milestones.md) (M4–M8, Phase 2, Phase 3).
 - **Pricing placeholders (owner/adviser to confirm):** seller state Telangana; delivery and COD fees are
   treated as including 18% GST; COD allowed for totals ₹199–₹3,000 (fees included); delivery tiers and
   PIN codes in the seed are invented. All are settings or admin data, not code.
-- Coupon usage counters (`used_count`, redemptions) are written by order placement, which arrives in M4. Until
-  then limits are checked but nothing consumes them, and first-order coupons treat everyone as a first-time buyer.
+- **M4 decisions for the owner to confirm:**
+  - Payment window for online orders is **15 minutes** (setting `order.reservation_ttl_minutes`).
+  - Customers can cancel online until the order is packed; admins until it ships. Opened-food return rules are
+    not modelled yet.
+  - A cancelled coupon order gives the coupon use back (the customer can use it again).
+  - Refunds are **manual** in M4: the system creates them and an admin pays them out (Razorpay dashboard or bank/UPI)
+    and records the reference. Automatic Razorpay refunds are Phase 2.
+  - Order numbers can have gaps (a failed checkout uses a number). Invoice numbers will be gap-free.
+- If Razorpay can't be reached, unpaid orders keep their stock past the 15 minutes until the provider answers
+  again (we never cancel an order whose payment might have succeeded). There is no admin alert for this yet;
+  it shows in the logs.
+- Captured payments with a wrong amount, and refunds needed for late or duplicate payments, are logged and
+  visible on the order. There is no alert email to staff yet (planned with low-stock alerts, Phase 2).
+- The outbox sends messages inside the dispatcher's database transaction. This is fine with the mock senders;
+  real providers will need short timeouts (or sending outside the transaction) when they're added.
+- Expired idempotency keys are deleted nightly (03:30 IST).
+- If a guest repeats an order request with the same Idempotency-Key, they get a new access token and the
+  previous one stops working (tokens are only stored hashed). The email link stays valid only if it was sent
+  after the replay.
+- Billing address snapshot and customer GSTIN are not captured yet; they come with GST invoices (Phase 2).
+- COD *collected* / *remitted* and fulfilment statuses beyond UNFULFILLED need shipments, which come in M5.
 - A guest cart is merged into the account cart on the first cart request after signing in (not during the
   sign-in call itself), so the storefront should load the cart right after sign-in.
 - Seed data uses the same placeholder GST rate (5%) and invented HSN/FSSAI numbers for every product; they are

@@ -19,4 +19,8 @@ public interface CartItemRepository extends JpaRepository<CartItem, UUID> {
     @Modifying
     @Query("delete from CartItem i where i.cartId = :cartId")
     int deleteAllInCart(UUID cartId);
+
+    @Modifying
+    @Query("delete from CartItem i where i.cartId = :cartId and i.variantId in :variantIds")
+    int deleteVariants(UUID cartId, java.util.Collection<UUID> variantIds);
 }

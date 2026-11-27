@@ -4,6 +4,11 @@ app:
     issuer: ${APP_SECURITY_ISSUER}
     require-configured-keys: true
     cookie-secure: true
+  payments:
+    # the mock gateway doesn't exist in prod; startup fails if Razorpay keys are missing
+    provider: razorpay
+  storefront:
+    base-url: ${STOREFRONT_BASE_URL}
 
 server:
   # Trust X-Forwarded-* only from the reverse proxy on the private network (Tomcat RemoteIpValve defaults).

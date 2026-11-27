@@ -3,7 +3,7 @@
 Single-vendor Indian food store (ghee, honey, pickles, oils, dry fruits…): Spring Boot backend, Next.js
 storefront and React admin portal. Brand name is a placeholder until the owner confirms it.
 
-> Status: **M3 (cart, pricing, coupons, delivery) complete, awaiting review.** See [PROGRESS.md](PROGRESS.md).
+> Status: **M4 (orders, payments, COD) complete, awaiting review.** See [PROGRESS.md](PROGRESS.md).
 
 ## Documentation
 - [Requirements spec](ECOMMERCE_SPEC.md)
@@ -60,6 +60,15 @@ The API runs on http://localhost:8080. In the `dev` profile:
   `curl "http://localhost:8080/api/v1/products?q=ghee"` or `curl http://localhost:8080/api/v1/categories`.
   All names, prices, tax rates and licence numbers in it are placeholders.
 - Uploaded images are stored in `backend/storage/` and served at http://localhost:8080/media/…
+- **Payments use an in-memory mock of Razorpay** (`PAYMENT_PROVIDER=mock`, the default outside prod). To pay
+  for an online order locally: `POST /api/v1/orders` (with an `Idempotency-Key` header) →
+  `POST /api/v1/payments/razorpay/order` → `POST /api/v1/dev/mock-checkout/{razorpayOrderId}` (plays the
+  Checkout popup) → `POST /api/v1/payments/razorpay/verify` with the values it returned.
+- Customer emails/SMS are **written to the log** (`[DEV EMAIL] to g****@example.com: Order … confirmed`).
+- To use Razorpay **test mode**, set `PAYMENT_PROVIDER=razorpay`, `RAZORPAY_KEY_ID=rzp_test_…`,
+  `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`, and point a Razorpay webhook at
+  `https://<public-host>/api/v1/webhooks/razorpay` (Razorpay can't reach localhost; use a tunnel). Events:
+  `payment.authorized`, `payment.captured`, `payment.failed`, `order.paid`.
 
 ### Create the first administrator
 There is no default admin account or password. Run once:
@@ -94,3 +103,7 @@ UPDATE_OPENAPI=true ./mvnw verify
 4. On `401`, call `POST /api/v1/auth/refresh` once, then retry; if that fails, show the sign-in page.
 
 Errors are RFC 9457 Problem Details with a stable `code` field (e.g. `INVALID_CREDENTIALS`, `RATE_LIMITED`).
+
+Checkout: send a fresh `Idempotency-Key` (UUID) per checkout attempt with `POST /api/v1/orders`, and reuse it if
+you retry after a network error, so the order is placed only once. Guests must keep the `guestAccessToken` from
+the response and send it as `X-Guest-Token` to view, pay for or cancel the order.

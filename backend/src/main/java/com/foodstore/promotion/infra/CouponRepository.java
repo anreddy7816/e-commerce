@@ -8,6 +8,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface CouponRepository extends JpaRepository<Coupon, UUID> {
@@ -20,6 +21,31 @@ public interface CouponRepository extends JpaRepository<Coupon, UUID> {
     Optional<Coupon> findByCodeForUpdate(String code);
 
     boolean existsByCode(String code);
+
+    /**
+     * Takes one use of the coupon if the total limit allows it. The UPDATE row-locks the coupon until the
+     * transaction ends, so concurrent checkouts can't both take the last use. Returns 1 on success.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            UPDATE coupons SET used_count = used_count + 1, updated_at = now()
+            WHERE id = :id AND (usage_limit_total IS NULL OR used_count < usage_limit_total)
+            """, nativeQuery = true)
+    int takeUse(UUID id);
+
+    @Modifying(flushAutomatically = true)
+    @Query(value = "UPDATE coupons SET used_count = used_count + 1, updated_at = now() WHERE id = :id",
+            nativeQuery = true)
+    int forceTakeUse(UUID id);
+
+    @Modifying(flushAutomatically = true)
+    @Query(value = "UPDATE coupons SET used_count = greatest(used_count - 1, 0), updated_at = now() WHERE id = :id",
+            nativeQuery = true)
+    int giveBackUse(UUID id);
+
+    /** Current counter straight from the database (the entity may be stale after {@link #takeUse}). */
+    @Query(value = "SELECT used_count FROM coupons WHERE id = :id", nativeQuery = true)
+    int usedCount(UUID id);
 
     @Query("""
             select c from Coupon c

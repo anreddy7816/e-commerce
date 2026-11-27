@@ -53,7 +53,7 @@ Built with JDK 22 targeting Java 21. Docker Compose and the CI workflow are writ
 - [x] Inventory: batches (receive), adjustments, movements ledger, availability calculation (FEFO, minimum shelf life), expiry job, low-stock list
 - [x] Tests: search/filter, slug uniqueness, price ≤ MRP, availability excludes expired/short-dated batches, audit on admin writes
 
-### M3 — Cart, wishlist, pricing, coupons, delivery (~30 h) ✅ (awaiting review)
+### M3 — Cart, wishlist, pricing, coupons, delivery (~30 h) ✅
 - [x] `V4__…` migration; sample pincodes and delivery rates
 - [x] Cart (user + guest cookie, merged into the account cart on the first cart call after sign-in), wishlist
 - [x] Admin APIs for coupons, delivery rates and PIN code CSV import (backend only; screens come in M5)
@@ -61,19 +61,22 @@ Built with JDK 22 targeting Java 21. Docker Compose and the CI workflow are writ
 - [x] `POST /checkout/quote`; pincode check endpoint
 - [x] Tests: pricing table-driven cases incl. rounding, every coupon rule, non-serviceable pincodes, COD limits
 
-### M4 — Orders, payments, COD (~40 h)
-- [ ] `V5__…` migration
-- [ ] `POST /orders` with idempotency, FEFO reservation with row locks, coupon reservation, snapshots, order numbers
-- [ ] Reservation expiry job; cancellation (customer/admin) with stock return
-- [ ] Razorpay adapter (test mode) + mock adapter: create order, verify signature + API fetch, webhook (signature, dedupe, out-of-order), reconciliation job
-- [ ] COD flow and COD status; manual refund records (Razorpay refunds API in Phase 2 polish)
-- [ ] Notification outbox + mock email/SMS senders; order confirmation email template
-- [ ] Guest order access token
-- [ ] Tests: **concurrent checkout can't oversell** (parallel threads on the last units), duplicate/out-of-order webhooks, bad signature, amount mismatch, payment after expiry, failed payment, COD, cancellation returns stock, coupon limit under concurrency
+### M4 — Orders, payments, COD (~40 h) ✅ (awaiting review)
+The Razorpay adapter is tested against a local fake of its REST API. It has not been run against Razorpay test mode yet (no test keys).
+- [x] `V5__orders_payments.sql` migration
+- [x] `POST /orders` with idempotency, FEFO reservation with row locks, coupon reservation, snapshots, order numbers
+- [x] Reservation expiry job (checks the provider first); cancellation (customer/admin) with stock return
+- [x] Razorpay adapter + mock adapter: create order, verify signature + API fetch, webhook (signature, dedupe, out-of-order), reconciliation job
+- [x] COD flow and COD status (pending collection, not collected on cancel; collected/remitted arrive with shipping in M5); manual refund records (Razorpay refunds API in Phase 2)
+- [x] Notification outbox + mock email/SMS senders; order confirmation and cancellation templates
+- [x] Guest order access token
+- [x] Customer order history/detail; admin order list/detail/cancel; admin refund list/complete
+- [x] Tests: **concurrent checkout can't oversell** (parallel threads on the last units), duplicate/out-of-order webhooks, bad signature, amount mismatch, payment after expiry, failed payment, COD, cancellation returns stock, coupon limit under concurrency
 
 ### M5 — Admin portal MVP (~30 h)
 - [ ] Vite + React + TS + Tailwind; login, role-aware navigation, generated API types
-- [ ] Dashboard, categories, products/variants/images, inventory & batches, orders (pack, manual ship, cancel, COD collected), customers, coupons, shipping rates/pincodes, banners/pages, settings
+- [ ] Backend for fulfilment: `V6__shipping_content.sql` (shipments, shipment events), pack, manual ship with AWB, delivery updates, COD collected/remitted, packing slip
+- [ ] Dashboard, categories, products/variants/images, inventory & batches, orders (pack, manual ship, cancel, COD collected), customers, coupons, shipping rates/pincodes, refunds, banners/pages, settings
 - [ ] Loading/error/empty states, form validation, optimistic-lock conflict message
 - [ ] Vitest component tests; CI build
 

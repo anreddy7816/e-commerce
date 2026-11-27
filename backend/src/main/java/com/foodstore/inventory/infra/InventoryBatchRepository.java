@@ -35,6 +35,17 @@ public interface InventoryBatchRepository extends JpaRepository<InventoryBatch, 
             """)
     List<InventoryBatch> findSellableForUpdate(UUID variantId, LocalDate minBestBefore);
 
+    /**
+     * Row-locks the given batches in the same order reservations lock them (variant, then FEFO), so a
+     * commit/release can't deadlock with a concurrent checkout.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select b from InventoryBatch b where b.id in :ids
+            order by b.variantId asc, b.bestBefore asc nulls last, b.receivedOn asc, b.id asc
+            """)
+    List<InventoryBatch> findAllByIdForUpdate(java.util.Collection<UUID> ids);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select b from InventoryBatch b

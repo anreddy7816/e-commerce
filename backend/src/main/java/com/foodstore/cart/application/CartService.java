@@ -131,6 +131,15 @@ public class CartService {
         return new Result(empty(), null, merged);
     }
 
+    /** After an order is placed: the ordered variants leave the customer's cart (other items stay). */
+    @Transactional
+    public void removePurchased(UUID userId, java.util.Collection<UUID> variantIds) {
+        if (userId == null || variantIds.isEmpty()) {
+            return;
+        }
+        carts.findByUserId(userId).ifPresent(c -> items.deleteVariants(c.getId(), variantIds));
+    }
+
     /** Daily clean-up of abandoned guest carts. */
     @Transactional
     public int deleteExpiredGuestCarts() {

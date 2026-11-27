@@ -63,7 +63,16 @@ public class SecurityConfig {
     static final RequestMatcher CUSTOMER_OPTIONAL = new OrRequestMatcher(
             path(null, "/api/v1/cart"),
             path(null, "/api/v1/cart/**"),
-            path(HttpMethod.POST, "/api/v1/checkout/quote"));
+            path(HttpMethod.POST, "/api/v1/checkout/quote"),
+            // guest checkout: placing, viewing (X-Guest-Token), cancelling and paying for an order.
+            // GET /api/v1/orders (order history) is not listed: it needs a signed-in customer.
+            path(HttpMethod.POST, "/api/v1/orders"),
+            path(null, "/api/v1/orders/*"),
+            path(null, "/api/v1/orders/*/cancel"),
+            path(HttpMethod.POST, "/api/v1/payments/razorpay/order"),
+            path(HttpMethod.POST, "/api/v1/payments/razorpay/verify"),
+            // dev/test-only mock Checkout; the controller doesn't exist in prod (404)
+            path(HttpMethod.POST, "/api/v1/dev/mock-checkout/*"));
 
     static final RequestMatcher ADMIN_PUBLIC = new OrRequestMatcher(
             path(HttpMethod.POST, "/api/v1/admin/auth/login"),

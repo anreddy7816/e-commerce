@@ -240,9 +240,12 @@ class QuoteIT extends CheckoutFixtures {
         assertThat(ok(basket(List.of(item(ghee, 1)), "couponCode", "ONEPER", "guest", guest))
                 .get("coupon").get("applied").asBoolean()).isTrue();
 
-        jdbc.update("insert into coupon_redemptions (id, coupon_id, order_id, phone, discount_amount, status) "
-                        + "values (?, ?::uuid, ?, '+919876543210', 50, 'CONFIRMED')",
-                UUID.randomUUID(), c.get("id").asText(), UUID.randomUUID());
+        // a real (COD) order by the same phone uses the coupon
+        Map<String, Object> order = guestOrder(List.of(item(ghee, 1)), "COD", "9876543210");
+        order.put("couponCode", "ONEPER");
+        placed(order);
+        assertThat(jdbc.queryForObject("select used_count from coupons where id = ?::uuid", Integer.class,
+                c.get("id").asText())).isEqualTo(1);
         assertThat(ok(basket(List.of(item(ghee, 1)), "couponCode", "ONEPER", "guest", guest))
                 .get("coupon").get("rejection").asText()).isEqualTo("ALREADY_USED");
     }

@@ -26,7 +26,9 @@ public class RateLimiter {
         OTP_REQUEST_PER_PHONE(3, Duration.ofMinutes(15)),
         OTP_REQUEST_PER_IP(10, Duration.ofHours(1)),
         OTP_VERIFY_PER_IP(30, Duration.ofMinutes(15)),
-        REFRESH_PER_IP(60, Duration.ofMinutes(15));
+        REFRESH_PER_IP(60, Duration.ofMinutes(15)),
+        PLACE_ORDER_PER_IP(30, Duration.ofMinutes(15)),
+        PAYMENT_PER_IP(60, Duration.ofMinutes(15));
 
         final int capacity;
         final Duration window;

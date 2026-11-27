@@ -6,6 +6,8 @@ import com.foodstore.common.error.ErrorCode;
 import com.foodstore.common.money.Money;
 import com.foodstore.common.web.PageResponse;
 import com.foodstore.promotion.domain.Coupon;
+import com.foodstore.promotion.domain.CouponRedemption;
+import org.springframework.transaction.annotation.Propagation;
 import com.foodstore.promotion.infra.CouponRedemptionRepository;
 import com.foodstore.promotion.infra.CouponRepository;
 import java.math.BigDecimal;
@@ -123,6 +125,53 @@ public class CouponService {
         return new CouponCheck(code, true, null, coupon.getDescription(), coupon.getId(),
                 DiscountType.valueOf(coupon.getType().name()),
                 coupon.getValue(), coupon.getMaxDiscount(), eligible);
+    }
+
+    // ------------------------------------------------------------------ redemption (called by order placement)
+
+    /**
+     * Takes one use of an already-checked coupon for an order, atomically: the usage counter is incremented
+     * with a conditional UPDATE that row-locks the coupon, then the per-customer limit is re-counted under
+     * that lock. Throws {@code COUPON_INVALID} (and the caller's transaction rolls back) if a limit was reached
+     * by a concurrent order in the meantime.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void reserve(UUID couponId, UUID orderId, UUID userId, String phone, BigDecimal discount) {
+        Coupon coupon = coupons.findById(couponId).orElseThrow(ApiException::notFound);
+        if (coupons.takeUse(couponId) == 0) {
+            throw new ApiException(ErrorCode.COUPON_INVALID, "This coupon has just been fully redeemed",
+                    Map.of("rejection", Rejection.USAGE_LIMIT_REACHED.name()));
+        }
+        if ((userId != null || phone != null)
+                && redemptions.countActiveUses(couponId, userId, phone) >= coupon.getUsageLimitPerUser()) {
+            throw new ApiException(ErrorCode.COUPON_INVALID, "You've already used this coupon",
+                    Map.of("rejection", Rejection.ALREADY_USED.name()));
+        }
+        redemptions.save(new CouponRedemption(couponId, orderId, userId, phone, discount));
+    }
+
+    /** The order was paid (or is COD): the use is final. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void confirm(UUID orderId) {
+        redemptions.findByOrderId(orderId).ifPresent(r -> {
+            if (r.getStatus() == CouponRedemption.Status.RELEASED) {
+                // late payment for an order whose coupon was already released: the customer paid the
+                // discounted price, so the use counts again even if that goes over the limit
+                coupons.forceTakeUse(r.getCouponId());
+            }
+            r.setStatus(CouponRedemption.Status.CONFIRMED);
+        });
+    }
+
+    /** The order was cancelled or timed out: the use is given back. Safe to call twice. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void release(UUID orderId) {
+        redemptions.findByOrderId(orderId).ifPresent(r -> {
+            if (r.getStatus() != CouponRedemption.Status.RELEASED) {
+                coupons.giveBackUse(r.getCouponId());
+                r.setStatus(CouponRedemption.Status.RELEASED);
+            }
+        });
     }
 
     // ------------------------------------------------------------------ admin

@@ -58,4 +58,51 @@ public abstract class CheckoutFixtures extends CatalogFixtures {
     protected static Map<String, Object> item(String variantId, int qty) {
         return Map.of("variantId", variantId, "qty", qty);
     }
+
+    // ------------------------------------------------------------------ orders (M4)
+
+    /** A full delivery address in Hyderabad (LOCAL zone, intra-state) unless another PIN/state is given. */
+    protected static Map<String, Object> address(String pincode, String stateCode) {
+        Map<String, Object> a = new HashMap<>();
+        a.put("fullName", "Asha Rao");
+        a.put("phone", "9876543210");
+        a.put("line1", "12 Test Lane");
+        a.put("city", "Hyderabad");
+        a.put("stateCode", stateCode);
+        a.put("pincode", pincode);
+        return a;
+    }
+
+    /** Guest order body: Hyderabad address, guest contact with the given phone. */
+    protected static Map<String, Object> guestOrder(List<Map<String, Object>> items, String paymentMethod,
+                                                    String phone) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("items", items);
+        body.put("shippingAddress", address("500001", "TS"));
+        body.put("guest", Map.of("email", "guest" + phone.substring(phone.length() - 4) + "@example.com",
+                "phone", phone));
+        body.put("paymentMethod", paymentMethod);
+        return body;
+    }
+
+    protected org.springframework.test.web.servlet.MvcResult placeOrder(Map<String, Object> body, String idempotencyKey,
+                                                                       jakarta.servlet.http.Cookie... cookies)
+            throws Exception {
+        var req = postJson("/api/v1/orders", body);
+        if (idempotencyKey != null) {
+            req = req.header("Idempotency-Key", idempotencyKey);
+        }
+        for (var c : cookies) {
+            req = req.cookie(c);
+        }
+        return mvc.perform(req).andReturn();
+    }
+
+    /** Places an order and asserts 201. */
+    protected JsonNode placed(Map<String, Object> body, jakarta.servlet.http.Cookie... cookies) throws Exception {
+        var r = placeOrder(body, java.util.UUID.randomUUID().toString(), cookies);
+        org.assertj.core.api.Assertions.assertThat(r.getResponse().getStatus())
+                .as(r.getResponse().getContentAsString()).isEqualTo(201);
+        return body(r);
+    }
 }

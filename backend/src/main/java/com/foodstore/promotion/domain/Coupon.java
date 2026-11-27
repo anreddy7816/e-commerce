@@ -54,8 +54,11 @@ public class Coupon extends BaseEntity {
     @Column(name = "usage_limit_per_user", nullable = false)
     private int usageLimitPerUser = 1;
 
-    /** Maintained by order placement/cancellation (M4). */
-    @Column(name = "used_count", nullable = false)
+    /**
+     * Maintained only by atomic SQL updates from order placement/cancellation, never written by JPA, so an
+     * admin edit of the coupon can't overwrite a concurrent checkout's increment.
+     */
+    @Column(name = "used_count", nullable = false, updatable = false)
     private int usedCount;
 
     @Column(name = "first_order_only", nullable = false)

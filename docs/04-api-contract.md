@@ -17,7 +17,9 @@ published as `docs/openapi.json` (ADR-13). Swagger UI is available at `/api/swag
   ```
 - Auth: cookies `access_token` (path `/api`) and `refresh_token` (path `/api/v1/auth`), both HttpOnly.
   Unsafe methods need the `X-XSRF-TOKEN` header. Legend below: 🌐 public, 👤 customer, 🎟 customer or guest token, 🛠 admin (permission).
-- Idempotency: `POST /orders`, `POST /payments/razorpay/order` and admin refund actions require an `Idempotency-Key` (UUID).
+- Idempotency: `POST /orders` requires an `Idempotency-Key` (UUID). As built in M4, `POST /payments/razorpay/order`
+  and refund completion are idempotent by design (they reuse the existing provider order, and a refund can only
+  be completed once), so they don't take the header.
 
 ## Public / auth
 
@@ -101,13 +103,37 @@ Quote response:
 
 Order response (201): `{ orderId, orderNumber, status, paymentMethod, grandTotal, guestAccessToken? (only once, for guests), payment: { required: true } }`.
 
+**As built in M4** (exact schemas in `docs/openapi.json`):
+- `POST /orders` body: `{ items, shippingAddressId | shippingAddress{fullName, phone, line1, line2?, landmark?,
+  city, stateCode, pincode}, guest?{email, phone}, couponCode?, paymentMethod, customerNote? }`. A guest must
+  send `shippingAddress` and `guest`. The `Idempotency-Key` header is **required** (`400 IDEMPOTENCY_KEY_REQUIRED`;
+  same key + different body → `422 IDEMPOTENCY_KEY_REUSED`). Response 201 `OrderPlaced { orderId, orderNumber,
+  status, paymentMethod, paymentStatus, grandTotal, paymentRequired, paymentDueAt, guestAccessToken }`, header
+  `Idempotent-Replayed: true|false`. Errors: `OUT_OF_STOCK` (409, `items[]`), `PRODUCT_UNAVAILABLE` (409),
+  `COUPON_INVALID` (422, `rejection`), `COD_NOT_AVAILABLE`, `PINCODE_NOT_SERVICEABLE` (422), `RATE_LIMITED`.
+- `GET /orders` 👤 → `PageResponse<OrderSummary>`; `GET /orders/{id}` 🎟 → `OrderDetail` (items with tax
+  split, amounts, `statuses{status, paymentStatus, codStatus, fulfillmentStatus}`, `paymentDueAt`,
+  `canCancel`, `canPay`, address, cancellation, payments, refunds). Another customer's order, or a guest order
+  without the right token, is a 404.
+- `POST /orders/{id}/cancel` 🎟 `{ reason? }` → `OrderDetail`; `409 ORDER_NOT_CANCELLABLE` once it is being
+  prepared or already cancelled.
+- Guests authenticate order details, cancellation and payment calls with the `X-Guest-Token` header (no
+  cookie). Order history is for signed-in customers only.
+
 ## Payments and webhooks
 
 | Method & path | | Notes |
 |---|---|---|
 | `POST /payments/razorpay/order` | 🎟 | `{ orderId }` → `{ keyId, razorpayOrderId, amountPaise, currency, prefill: { name, email, contact } }` |
 | `POST /payments/razorpay/verify` | 🎟 | `{ orderId, razorpayOrderId, razorpayPaymentId, razorpaySignature }` → `{ orderStatus, paymentStatus }` |
-| `POST /webhooks/razorpay` | signature | Raw body, `X-Razorpay-Signature`, `x-razorpay-event-id` |
+| `POST /webhooks/razorpay` | signature | Raw body, `X-Razorpay-Signature`, `x-razorpay-event-id` → `{ status: PROCESSED, DUPLICATE, IGNORED or FAILED }` (200), bad signature 400 |
+| `POST /dev/mock-checkout/{razorpayOrderId}` | dev/test only | `{ outcome?: captured, authorized or failed }` → `{ razorpayOrderId, razorpayPaymentId, razorpaySignature, status }`. Plays the Checkout popup with the mock provider; doesn't exist in prod. |
+
+**As built in M4:** `POST /payments/razorpay/order` returns `{ keyId, razorpayOrderId, amountPaise, currency,
+orderNumber, prefill }` and is idempotent without a header (it reuses the order's provider order). Errors:
+`409 ORDER_NOT_PAYABLE` (COD, already paid, cancelled, window closed), `502 PAYMENT_PROVIDER_ERROR`.
+`POST /payments/razorpay/verify` returns the updated `OrderDetail`; `400 PAYMENT_VERIFICATION_FAILED` on a
+bad signature or a provider order that isn't this order's. Guests send `X-Guest-Token` on both.
 | `POST /webhooks/shiprocket` | token | Phase 2 |
 
 ## Admin (`/api/v1/admin/**`, all 🛠)
@@ -118,9 +144,9 @@ Order response (201): `{ orderId, orderNumber, status, paymentMethod, grandTotal
 | Categories | `GET/POST /admin/categories`, `GET/PUT/DELETE /admin/categories/{id}` (PUT body `{version, category}`; DELETE only when empty) | CATALOG |
 | Products | `GET/POST /admin/products` (POST may include initial variants), `GET/PUT /admin/products/{id}` (PUT body `{version, product}`), `POST /admin/products/{id}/status` (ACTIVE/DRAFT/ARCHIVED), `POST /admin/products/{id}/variants`, `PUT /admin/variants/{id}`, `POST /admin/products/{id}/images` (multipart), `PUT /admin/products/{id}/images/order`, `PATCH/DELETE /admin/images/{id}` | CATALOG |
 | Inventory | `GET /admin/inventory` (per variant: on hand, reserved, sellable, short-dated, quarantined; `?lowStock=true`), `GET /admin/inventory/variants/{id}/batches`, `POST /admin/inventory/batches` (receive), `POST /admin/inventory/batches/{id}/adjust` `{qtyDelta, type, reason}`, `POST /admin/inventory/batches/{id}/status` (QUARANTINE/RELEASE), `GET /admin/inventory/movements` | INVENTORY (write), INVENTORY or INVENTORY_READ (read) |
-| Orders | `GET /admin/orders` (filters: status dimensions, date, payment method, q), `GET /admin/orders/{id}`, `POST /admin/orders/{id}/pack`, `/cancel`, `/cod-collected`, `GET /admin/orders/{id}/packing-slip` | ORDERS |
+| Orders | `GET /admin/orders` (filters: status dimensions, date, payment method, q), `GET /admin/orders/{id}`, `POST /admin/orders/{id}/pack`, `/cancel`, `/cod-collected`, `GET /admin/orders/{id}/packing-slip`. **M4 built:** list (`status`, `paymentStatus`, `paymentMethod`, `fulfillmentStatus`, `from`, `to`, `q` = exact order number / +91 phone / email), detail (`AdminOrderDetail`: order + `userId`, `guest`, stock `reservations`), `cancel {reason?, note?}` (audited). Pack, ship and COD-collected come with shipments in M5. | ORDERS (write), ORDERS or ORDERS_READ (read) |
 | Shipments | `POST /admin/orders/{id}/shipments` (manual: courier, awb, trackingUrl), `POST /admin/shipments/{id}/events`, (Phase 2: `/shiprocket`) | ORDERS |
-| Refunds | `GET /admin/refunds`, `POST /admin/refunds/{id}/approve`, `/reject`, `/mark-completed` | REFUNDS |
+| Refunds | `GET /admin/refunds`, `POST /admin/refunds/{id}/approve`, `/reject`, `/mark-completed`. **M4 built:** `GET /admin/refunds?status=`, `POST /admin/refunds/{id}/mark-completed {reference}` (refunds are created APPROVED automatically; approve/reject arrive with customer refund requests in Phase 2). | REFUNDS |
 | Customers | `GET /admin/customers`, `GET /admin/customers/{id}` (orders, addresses), `POST /admin/customers/{id}/disable`, `/cod-block` | SUPPORT |
 | Coupons | `GET/POST /admin/coupons`, `GET/PUT /admin/coupons/{id}` (PUT body `{version, coupon}`; code is immutable; `status: DISABLED` switches it off) | MARKETING |
 | Shipping config | `GET/PUT /admin/shipping/rates` (replace all tiers), `GET /admin/shipping/pincodes`, `POST /admin/shipping/pincodes/import` (`text/csv`: pincode,state_code,city,zone,cod_available,days_min,days_max,active) | SETTINGS |

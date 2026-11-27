@@ -54,6 +54,18 @@ app:
     require-fssai-to-publish: true
   scheduling:
     enabled: true
+  storefront:
+    # Used in customer emails for order links
+    base-url: ${STOREFRONT_BASE_URL:http://localhost:3000}
+  payments:
+    # mock (dev/test only, never loaded in prod) | razorpay
+    provider: ${PAYMENT_PROVIDER:mock}
+    key-id: ${RAZORPAY_KEY_ID:}
+    key-secret: ${RAZORPAY_KEY_SECRET:}
+    webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+    base-url: https://api.razorpay.com
+    connect-timeout: 5s
+    read-timeout: 15s
   security:
     issuer: ${APP_SECURITY_ISSUER:foodstore-dev}
     jwt-private-key: ${APP_SECURITY_JWT_PRIVATE_KEY:}

@@ -27,11 +27,24 @@ public final class Hashing {
     }
 
     public static String hmacSha256Hex(String secret, String value) {
+        return hmacSha256Hex(secret, value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** HMAC over raw bytes (e.g. a webhook body exactly as received). */
+    public static String hmacSha256Hex(String secret, byte[] value) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            return HexFormat.of().formatHex(mac.doFinal(value.getBytes(StandardCharsets.UTF_8)));
+            return HexFormat.of().formatHex(mac.doFinal(value));
         } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    public static String sha256Hex(byte[] value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value));
+        } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
     }

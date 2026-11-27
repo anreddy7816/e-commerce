@@ -47,6 +47,16 @@ public class StoreSettings {
         return getDecimal("tax.shipping_gst_rate", new BigDecimal("18"));
     }
 
+    /** How long an unpaid online order holds its stock. */
+    public int reservationTtlMinutes() {
+        return Math.max(1, getInt("order.reservation_ttl_minutes", 15));
+    }
+
+    /** Brand name used in customer messages (placeholder until the owner confirms it). */
+    public String storeName() {
+        return getString("store.name", "Desi Pantry");
+    }
+
     public int getInt(String key, int defaultValue) {
         String v = raw(key);
         try {

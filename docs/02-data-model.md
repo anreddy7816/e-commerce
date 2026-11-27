@@ -136,6 +136,28 @@ Available to sell for a variant = Σ(`qty_on_hand − qty_reserved`) over ACTIVE
 | `payment_events` | `provider`, `provider_event_id`, `event_type`, `payment_id NULL`, `payload jsonb` (redacted), `signature_valid`, `processed_at`, `processing_error` | **Unique (`provider`, `provider_event_id`)** → duplicate webhooks are ignored |
 | `refunds` | `order_id`, `payment_id NULL` (null for COD/bank refunds), `refund_number`, `type` (CANCELLATION, RETURN, GOODWILL), `amount`, `currency`, `reason`, `customer_comment`, `status`, `provider_refund_id NULL`, `requested_by`, `approved_by`, `processed_at`, `version` | Unique `refund_number`; unique `provider_refund_id`; total refunded ≤ amount paid (checked in service + reconciliation) |
 
+**As built in M4 (`V5__orders_payments.sql`), differences from the plan above:**
+- `orders`: `contact_name`, `contact_email`, `contact_phone` hold the contact for every order (account or guest)
+  instead of `guest_email` / `guest_phone`. Added `taxable_total`, `cgst_total`, `sgst_total`, `igst_total`,
+  `intra_state`, `paid_payment_id`, `payment_due_at` (end of the payment window), `paid_at`, `cancel_note`,
+  `cancelled_by` (CUSTOMER/ADMIN/SYSTEM). There is no billing-address snapshot yet; it comes with GST invoices.
+  CHECKs enforce `grand_total = items_subtotal − discount_total + shipping_fee + cod_fee`, COD ↔ payment
+  status consistency, and "account or guest token".
+- `order_items`: `line_no`, `product_id`, `image_url` (instead of `image_key`), and `line_subtotal`, with
+  `line_total = line_subtotal − line_discount` checked.
+- `stock_reservations`: added `variant_id` and status RETURNED (committed units given back on cancellation).
+- `payments`: one row per **attempt**. `provider_order_id` is *not* unique, because one Razorpay order can
+  have several attempts; (`provider`, `provider_payment_id`) is unique. Provider values: RAZORPAY, MOCK.
+  Added `authorized_at`, `failed_at`. `method` is the method type only.
+- `payment_events`: `provider_payment_id`, `received_at`; only signature-verified events are stored.
+- `refunds`: types CANCELLATION, DUPLICATE_PAYMENT, LATE_PAYMENT, RETURN, GOODWILL; `manual_reference`,
+  `completed_by`, `completed_at`.
+- `idempotency_keys`: primary key (`scope`, `idem_key`), `owner_ref` (account or hashed guest contact).
+- `notification_outbox`: status HELD (queued but waiting, e.g. for the payment); `sent_at`.
+- Sequences `order_number_seq` and `refund_number_seq` instead of `number_sequences` rows (see docs/03 §3).
+- `coupon_redemptions.order_id` now has its foreign key to `orders`.
+- Settings: `order.reservation_ttl_minutes` (15), `store.name` (placeholder).
+
 ### Shipping
 
 | Table | Key columns | Constraints / indexes |
@@ -172,7 +194,7 @@ Available to sell for a variant = Σ(`qty_on_hand − qty_reserved`) over ACTIVE
 | `V2__catalog.sql` | M2 | categories, products, product_variants, product_images |
 | `V3__inventory.sql` | M2 | inventory_batches, inventory_movements |
 | `V4__cart_wishlist_promotion.sql` | M3 | carts, cart_items, wishlists, wishlist_items, coupons, coupon_redemptions, serviceable_pincodes, delivery_rates |
-| `V5__orders_payments.sql` | M4 | orders, order_items, stock_reservations, idempotency_keys, payments, payment_events, refunds, notification_outbox |
+| `V5__orders_payments.sql` ✅ | M4 | orders, order_items, stock_reservations, idempotency_keys, payments, payment_events, refunds, notification_outbox, order/refund number sequences |
 | `V6__shipping_content.sql` | M5–M6 | shipments, shipment_events, banners, pages |
 | `V7__invoices_reviews.sql` | Phase 2 | invoices, reviews |
 | `R__dev_seed.sql` | M2+ | Synthetic seed data, loaded only by the `dev` profile (separate Flyway location) |

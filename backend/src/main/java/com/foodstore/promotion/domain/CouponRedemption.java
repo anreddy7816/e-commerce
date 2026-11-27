@@ -9,7 +9,7 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.util.UUID;
 
-/** One use of a coupon by one order. Written by order placement (M4); counted for usage limits now. */
+/** One use of a coupon by one order: RESERVED at placement, CONFIRMED when paid (or COD), RELEASED on cancel. */
 @Entity
 @Table(name = "coupon_redemptions")
 public class CouponRedemption extends BaseEntity {
